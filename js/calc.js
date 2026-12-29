@@ -1,5 +1,47 @@
 "use strict";
 
+const skillKeys = Object.keys(Solver.presets[0]);
+const guide = document.getElementById("skill-guide");
+
+// The calculator and prophecy use the same glossary, labels and skill order.
+function setupSkillGuide() {
+    const icons = {
+        体力: "体力-1", 属性: "属性-2", 特性: "特性-2", 休息: "休息-1",
+        交流效果: "交流效果-3", 事件发生率: "事件发生率", 成功率: "成功率-1"
+    };
+    const categories = new Set(skillKeys.map(key => key.split("-")[0]));
+    for (const category of categories) {
+        const keys = skillKeys.filter(key => key.startsWith(category + "-"));
+        const group = document.createElement("details");
+        group.dataset.category = category;
+        group.innerHTML = `
+            <summary>
+                <img loading="lazy" src="public/images/skills/${icons[category]}.png" alt="">
+                <b data-i18n="guide.group.${category}"></b>
+                <span class="guide-count">${keys.length}</span>
+            </summary>
+            <dl>${keys.map(key => `
+                <dt data-i18n="skill.name.${key}"></dt>
+                <dd data-i18n="skill.help.${key}"></dd>`).join("")}</dl>`;
+        guide.querySelector(".guide-groups").append(group);
+        group.addEventListener("toggle", () => {
+            if (group.open && guide.open) group.scrollIntoView({block: "nearest"});
+        });
+    }
+    guide.addEventListener("click", event => {
+        if (event.target === guide) guide.close();
+    });
+}
+
+function showSkillGuide(mode) {
+    for (const section of guide.querySelectorAll("[data-mode]")) {
+        section.hidden = section.dataset.mode !== mode;
+    }
+    for (const group of guide.querySelectorAll("details")) group.open = false;
+    guide.showModal();
+    guide.querySelector(".guide-body").scrollTop = 0;
+}
+
 function setupCalculator(tab, prophecy) {
     tab.append(document.getElementById("calculator").content.cloneNode(true));
     const find = selector => tab.querySelector(selector);
@@ -12,7 +54,8 @@ function setupCalculator(tab, prophecy) {
     const loading = find(".load-state");
     const retry = find(".retry");
     const submit = find(".submit-btn");
-    const keys = Object.keys(Solver.presets[0]);
+    const help = find(".open-guide");
+    help.onclick = () => showSkillGuide(fields.mode.value);
     let state;
     let version = 0;
     let retrySubmit = false;
@@ -50,7 +93,7 @@ function setupCalculator(tab, prophecy) {
         find(".color-error").hidden = !tooMany;
     };
 
-    find(".skill-grid").innerHTML = keys.map((key, i) => `
+    find(".skill-grid").innerHTML = skillKeys.map((key, i) => `
         <div class="skill-field">
             <div class="skill-line">
                 <input type="checkbox" name="selected" id="${tab.id}-selected-${i}" value="${key}" class="simple">
@@ -65,6 +108,7 @@ function setupCalculator(tab, prophecy) {
     const weights = Array.from(fields.weight);
     function setMode() {
         const mode = fields.mode.value;
+        help.hidden = mode === "none";
         find(".skill-settings").hidden = mode === "none";
         for (const el of form.querySelectorAll(".simple, .weighted")) {
             el.hidden = !el.classList.contains(mode);
@@ -190,5 +234,6 @@ function setupCalculator(tab, prophecy) {
     }, true);
 }
 
+setupSkillGuide();
 setupCalculator(document.getElementById("calc"), false);
 setupCalculator(document.getElementById("prophecy"), true);

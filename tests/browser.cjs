@@ -94,6 +94,70 @@ async function session(browser, mobile) {
     return {page, find, count, click, tab, ready, width, done, fail, pause};
 }
 
+async function skillHelp(browser, mobile) {
+    const {page, find, click, tab, ready, width, done} = await session(browser, mobile);
+    const guide = find("#skill-guide");
+    const names = Object.keys(require("../js/solver.js").presets[0]);
+    const categories = new Set(names.map(key => key.split("-")[0]));
+    for (const id of ["calc", "prophecy"]) {
+        await tab(id);
+        const trigger = find(`#${id} .open-guide`);
+        const mode = value => click(`#${id} [name=mode][value="${value}"]`);
+        assert.ok(await trigger.isHidden());
+        const inventory = find(`#${id} [name=inventory]`);
+        await inventory.fill(corrections);
+        await mode("simple");
+        const selectedSkill = find(`#${id} [name=selected][value="属性-3"]`);
+        await selectedSkill.check();
+        for (const lang of ["zh", "ja", "en", "kr"]) {
+            await click(`[data-lang="${lang}"]`);
+            await ready(lang);
+            const dict = require(path.join(root, "lang", lang + ".json"));
+            await trigger.click();
+            await guide.waitFor();
+            assert.ok(await guide.evaluate(el => el.matches(":modal")));
+            assert.equal(await guide.locator("header strong").textContent(), dict["guide.title"]);
+            assert.equal(await guide.locator(".guide-intro:visible strong").textContent(), dict["ui.simple"]);
+            assert.equal(await guide.locator("details").count(), categories.size);
+            assert.deepEqual(await guide.locator("dt").allTextContents(),
+                names.map(key => dict["skill.name." + key]));
+            assert.deepEqual(await guide.locator("dd").allTextContents(),
+                names.map(key => dict["skill.help." + key]));
+            const group = guide.locator('[data-category="属性"]');
+            await group.locator("summary").click();
+            assert.ok(await group.locator("dd").last().isVisible());
+            assert.equal(await group.locator("dd").last().textContent(), dict["skill.help.属性-3"]);
+            assert.ok(await guide.evaluate(el => {
+                const body = el.querySelector(".guide-body");
+                const box = el.getBoundingClientRect();
+                return body.scrollWidth <= body.clientWidth + 1 && box.top >= 0 && box.bottom <= innerHeight;
+            }));
+            if (mobile) await guide.locator("button").tap();
+            else await page.keyboard.press("Escape");
+            await guide.waitFor({state: "hidden"});
+            if (!mobile) assert.ok(await trigger.evaluate(el => el === document.activeElement));
+            assert.ok(await selectedSkill.isChecked());
+            assert.equal(await inventory.inputValue(), corrections);
+            await width("help " + lang);
+        }
+        await mode("weighted");
+        const weight = find(`#${id} [name=weight]`).first();
+        await weight.fill("2");
+        await trigger.click();
+        assert.ok(await guide.locator('[data-mode="weighted"]').isVisible());
+        assert.ok(await guide.locator('[data-mode="simple"]').isHidden());
+        assert.equal(await guide.locator("details[open]").count(), 0);
+        await page.mouse.click(4, 4);
+        await guide.waitFor({state: "hidden"});
+        assert.equal(await weight.inputValue(), "2");
+        assert.equal(await find(`#${id} .result-group`).count(), 0);
+        await mode("none");
+        assert.ok(await trigger.isHidden());
+    }
+    await done();
+    console.log((mobile ? "Mobile" : "Desktop") + ": help in both modes, both tabs and all four languages passed");
+}
+
 async function desktop(browser) {
     const {page, find, count, click, tab, ready, width, done, pause} = await session(browser, false);
     assert.equal(await find("html").getAttribute("lang"), "ko");
@@ -291,6 +355,8 @@ async function mobile(browser) {
         browser = await chromium.launch({executablePath: process.env.TEST_BROWSER || undefined});
         await desktop(browser);
         await mobile(browser);
+        await skillHelp(browser, false);
+        await skillHelp(browser, true);
     } finally {
         await browser?.close();
         server.close();

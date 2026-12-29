@@ -41,10 +41,18 @@ test("HTML labels and calculator messages have translations", () => {
         keys.add(match[1]);
     }
     for (const script of fs.readdirSync(path.join(__dirname, "../js")).filter(f => f.endsWith(".js"))) {
-        const literals = /["']((?:ui|alert|btn|cardmanager|card\.banner|calc|prophecy)\.[\w.-]+)["']/g;
+        const literals = /["']((?:ui|guide|alert|btn|cardmanager|card\.banner|calc|prophecy)\.[\w.-]+)["']/g;
         for (const match of read("js/" + script).matchAll(literals)) keys.add(match[1]);
     }
     for (const key of keys) assert.ok(dictionaries.zh[key], key);
+});
+
+test("the help dialog covers every preset category in all languages", () => {
+    const groups = new Set(presets.flatMap(preset => Object.keys(preset)).map(key => key.split("-")[0]));
+    for (const [lang, dict] of Object.entries(dictionaries)) {
+        const labels = Object.keys(dict).filter(key => key.startsWith("guide.group."));
+        assert.deepEqual(labels.sort(), [...groups].map(name => "guide.group." + name).sort(), lang);
+    }
 });
 
 test("result counts, scores and page numbers interpolate the calculator fields", () => {

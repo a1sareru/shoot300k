@@ -291,7 +291,13 @@
           <p class="hint" data-i18n="ui.colorHint"></p>
           <p role="alert" class="error-text color-error" hidden data-i18n="ui.colorsError"></p>
           <fieldset class="skill-mode">
-            <legend data-i18n="ui.mode"></legend>
+            <legend>
+              <span data-i18n="ui.mode"></span>
+              <button type="button" class="open-guide" aria-controls="skill-guide" aria-haspopup="dialog"
+                      data-label="guide.open" hidden>
+                <span aria-hidden="true">?</span> <span data-i18n="guide.open"></span>
+              </button>
+            </legend>
             <div class="segments">
               <label><input type="radio" name="mode" value="none" checked /><span data-i18n="ui.none"></span></label>
               <label><input type="radio" name="mode" value="simple" /><span data-i18n="ui.simple"></span></label>
@@ -299,8 +305,6 @@
             </div>
           </fieldset>
           <div class="skill-settings" hidden>
-            <p class="hint simple" data-i18n="ui.simpleHint"></p>
-            <p class="hint weighted" data-i18n="ui.weightedHint"></p>
             <div class="skill-actions">
               <button type="button" class="weighted" data-preset="0" data-i18n="ui.presetTraits"></button>
               <button type="button" class="weighted" data-preset="1" data-i18n="ui.presetStats"></button>
@@ -329,6 +333,32 @@
       <div class="teams"></div>
       <nav class="pagination" hidden></nav>
     </template>
+
+    <dialog id="skill-guide" aria-labelledby="guide-title">
+      <header>
+        <strong id="guide-title" data-i18n="guide.title"></strong>
+        <form method="dialog">
+          <button type="submit" data-label="guide.close" autofocus>×</button>
+        </form>
+      </header>
+      <div class="guide-body">
+        <section class="guide-intro" data-mode="simple">
+          <strong data-i18n="ui.simple"></strong>
+          <p data-i18n="ui.simpleHint"></p>
+          <p data-i18n="guide.example"></p>
+        </section>
+        <section class="guide-intro" data-mode="weighted">
+          <strong data-i18n="ui.weighted"></strong>
+          <p data-i18n="guide.presets"></p>
+          <p data-i18n="ui.weightedHint"></p>
+        </section>
+        <p data-i18n="guide.fifth"></p>
+        <p data-i18n="guide.limit"></p>
+        <strong data-i18n="guide.categories"></strong>
+        <p class="guide-note" data-i18n="guide.details"></p>
+        <div class="guide-groups"></div>
+      </div>
+    </dialog>
 
     <!-- 关于 -->
     <div id="about" class="tab-content">
