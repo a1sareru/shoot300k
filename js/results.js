@@ -3,32 +3,29 @@
 const colorNames = ["白", "红", "绿", "蓝", "紫"];
 const colorKeys = ["white", "red", "green", "blue", "purple"].map(name => "result.filter." + name);
 
-function skillDescription(skill) {
-    const effect = skill.effect;
-    const target = effect.kind === "特性-1"
-        ? colorKeys[colorNames.indexOf(effect.target)] : "skill.stat." + effect.target;
-    const template = "skill.effect." + effect.kind + (effect.conditional ? ".conditional" : "");
-    return getI18n(template, {...effect, target: getI18n(target)}, getI18n("skill.unknown"));
-}
-
 function skillHTML(skill) {
     const name = getI18n("skill.name." + skill.key, {}, getI18n("skill.unknown"));
     const icon = skill.icon
         ? `<img loading="lazy" src="public/images/skills/${encodeURIComponent(skill.icon)}" alt="">` : "";
-    const japanese = document.documentElement.lang === "ja" || skill.effect.kind === "unknown";
-    const effect = japanese ? skill.raw : skillDescription(skill);
-    return `<button type="button" class="card-skill" aria-expanded="false" title="${escapeHTML(effect)}">
-        ${icon}<span>${escapeHTML(name)}${skill.unverified ? " ⚠" : ""}</span>
-    </button>
-    <div class="skill-detail" hidden>
-        ${skill.unverified ? `<b class="unverified">${getI18n("skill.unverified")}</b>` : ""}
-        Lv.5 · <span${japanese ? ' lang="ja"' : ""}>${escapeHTML(effect)}</span>
-    </div>`;
+    return `<span class="card-skill">${icon}<span>${escapeHTML(name)}</span></span>`;
 }
 
-function tagImages(tags) {
-    return tags.map(id => `<img loading="lazy" width="25" height="25"
-        src="public/images/characteristics/${id}.png" alt="#${id}">`).join("");
+// Keep the fixed 35 silver traits available without another request. Tested against characteristics_normal.csv.
+const silverTraits = {
+    7: [1, "信念"], 8: [1, "祝福"], 9: [1, "純粋"], 179: [1, "貫禄"], 180: [1, "指導力"], 334: [1, "栄誉"], 335: [1, "理想"],
+    19: [2, "希望"], 20: [2, "情熱"], 21: [2, "熱血"], 185: [2, "絢爛"], 186: [2, "審美眼"], 340: [2, "独創"], 341: [2, "豪奢"],
+    31: [3, "堅実"], 32: [3, "古風"], 33: [3, "楽観"], 191: [3, "愛着"], 192: [3, "親密"], 346: [3, "朴訥"], 347: [3, "柔和"],
+    43: [4, "知性"], 44: [4, "忠実"], 45: [4, "自由"], 197: [4, "感傷"], 198: [4, "質実"], 352: [4, "謙虚"], 353: [4, "几帳面"],
+    55: [5, "意地悪"], 56: [5, "芸術"], 57: [5, "奔放"], 203: [5, "強靭"], 204: [5, "執着"], 358: [5, "君臨"], 359: [5, "鮮烈"]
+};
+
+function traitTags(tags) {
+    return tags.map(id => {
+        const [color, name] = silverTraits[id] || [0, "#" + id];
+        return `<span class="trait color-${color}" lang="ja">
+            <img loading="lazy" width="54" height="21" src="public/images/characteristics/${id}.png" alt="${name}">
+            <span>${name}</span></span>`;
+    }).join("");
 }
 
 function teamCard(id, state, best, candidate) {
@@ -45,7 +42,7 @@ function teamCard(id, state, best, candidate) {
             </a>
             <figcaption>${formatCardCaption(card, id, attribute)}</figcaption>
         </figure>
-        ${candidate ? "" : `<div class="team-tags">${tagImages(card.tags)}</div>`}
+        ${candidate ? "" : `<div class="team-tags">${traitTags(card.tags)}</div>`}
         ${best ? `<span class="best">★ ${getI18n("ui.best")}</span>` : ""}
         <div class="card-skills">${card.skills.map(skillHTML).join("")}</div>
     </div>`;
@@ -58,7 +55,7 @@ function teamHTML(row, state, rank) {
     const fixed = row.q.map(id => teamCard(id, state, false, false)).join("");
     const choice = row.a.length > 1;
     const candidates = row.a.map(id => teamCard(id, state, row.best.includes(id), choice)).join("");
-    const choices = choice ? `<div class="candidate-label">${tagImages(row.t)} ${getI18n("ui.candidates")}</div>
+    const choices = choice ? `<div class="candidate-label">${traitTags(row.t)} <span>${getI18n("ui.candidates")}</span></div>
         <div class="team-grid candidates">${candidates}</div>` : "";
     return `<article class="result-group" data-colors="${row.c.join(",")}">
         <header><b>#${rank}</b> ${colors}<span>${missing}</span><strong class="team-score">${score}</strong></header>
@@ -68,6 +65,9 @@ function teamHTML(row, state, rank) {
 }
 
 function renderPage(tab, state, goToPage) {
+    state.observer?.disconnect();
+    state.observer = null;
+    const paged = tab.querySelector('[name="paged"]').checked;
     const {total, rows, weak, page, options} = state;
     const size = 30;
     const pages = Math.ceil(rows.length / size);
@@ -76,7 +76,11 @@ function renderPage(tab, state, goToPage) {
         {count: rows.length, total});
     tab.querySelector(".weak-note").hidden = !weak;
     for (const nav of tab.querySelectorAll(".pagination")) {
-        nav.hidden = pages < 2;
+        nav.hidden = !paged || pages < 2;
+        if (nav.hidden) {
+            nav.replaceChildren();
+            continue;
+        }
         nav.innerHTML = `<button type="button" class="prev" ${page === 1 ? "disabled" : ""}>${getI18n("ui.prev")}</button>
             <span>${getI18n("ui.page", {page, pages})}</span>
             <button type="button" class="next" ${page === pages ? "disabled" : ""}>${getI18n("ui.next")}</button>`;
@@ -88,6 +92,25 @@ function renderPage(tab, state, goToPage) {
         teams.textContent = getI18n(options.prophecy ? "prophecy.no-result" : "calc.no-result");
         return;
     }
-    teams.innerHTML = rows.slice(offset, offset + size)
-        .map((row, index) => teamHTML(row, state, offset + index + 1)).join("");
+    teams.replaceChildren();
+    let next = paged ? offset : 0;
+    function appendBatch(count = size) {
+        const batch = rows.slice(next, next + count);
+        teams.insertAdjacentHTML("beforeend", batch.map((row, i) => teamHTML(row, state, next + i + 1)).join(""));
+        next += batch.length;
+        state.loadedRows = paged ? 0 : next;
+        if (next < rows.length) state.observer?.observe(teams.lastElementChild);
+    }
+    if (!paged && pages > 1 && "IntersectionObserver" in window) {
+        state.observer = new IntersectionObserver(([entry], observer) => {
+            if (!entry.isIntersecting || entry.target !== teams.lastElementChild) return;
+            observer.unobserve(entry.target);
+            appendBatch();
+        }, {rootMargin: "800px 0px"});
+    }
+    // A language change should keep all batches the user has already reached.
+    appendBatch(paged ? size : state.loadedRows || size);
+    if (!paged && !state.observer) {
+        while (next < rows.length) appendBatch();
+    }
 }

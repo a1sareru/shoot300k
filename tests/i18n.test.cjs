@@ -14,10 +14,11 @@ const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 const params = text => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
 const colors = { 白: "white", 红: "red", 绿: "green", 蓝: "blue", 紫: "purple" };
 
-// Use the same language detection and skill formatter as the browser.
+// Use the same language detection and result markup as the browser.
 function runtime(dict) {
     const context = vm.createContext({ document: { addEventListener() {} }, dict });
     vm.runInContext(read("js/i18n.js") + "\ncurrentLangDict = dict;", context);
+    vm.runInContext(read("js/utils.js"), context);
     vm.runInContext(read("js/results.js"), context);
     return context;
 }
@@ -88,10 +89,37 @@ test("each preset skill has a name and help independent of the exact boost", () 
     }
 });
 
+test("every silver trait label and color matches the source table", () => {
+    const source = read("public/data/characteristics_normal.csv").trim().split(/\r?\n/);
+    const expected = Object.fromEntries(source.slice(1).map(row => row.split(","))
+        .filter(row => row[3] === "3").map(([id, title, color]) => [id, [+color, title]]));
+    const actual = vm.runInContext("JSON.stringify(silverTraits)", runtime(dictionaries.zh));
+    assert.deepEqual(JSON.parse(actual), expected);
+});
+
+test("result cards only use non-interactive icons and short names in all locales", () => {
+    for (const dict of Object.values(dictionaries)) {
+        const {skillHTML} = runtime(dict);
+        for (const {skills} of Object.values(cards)) {
+            for (const skill of skills) {
+                const html = skillHTML(skill);
+                assert.doesNotMatch(html, /<button|<details|title=|aria-expanded|Lv\.5/);
+                assert.equal(html.replace(/<[^>]*>/g, ""), dict["skill.name." + skill.key] || dict["skill.unknown"]);
+            }
+        }
+    }
+    assert.doesNotMatch(Object.values(dictionaries.en).join(" "), /\bstats?\b/i);
+    for (const key of ["交流效果-1", "交流效果-3"]) {
+        assert.match(dictionaries.en["skill.name." + key], /parameter/i);
+        assert.match(dictionaries.kr["skill.name." + key], /파라미터/);
+    }
+    assert.match(dictionaries.kr["skill.name.交流效果-2"], /교류 타입/);
+});
+
 test("Lv.5 translations consume the actual effect parameters including conditional variants", () => {
     const skills = Object.values(cards).flatMap(card => card.skills);
     for (const [lang, dict] of Object.entries(dictionaries)) {
-        const { skillDescription } = runtime(dict);
+        const { getI18n } = runtime(dict);
         for (const [color, suffix] of Object.entries(colors)) {
             assert.ok(dict["result.filter." + suffix] && dict["skill.stat." + color]);
         }
@@ -104,18 +132,15 @@ test("Lv.5 translations consume the actual effect parameters including condition
             const key = "skill.effect." + kind + (conditional ? ".conditional" : "");
             assert.ok(dict[key], lang + " " + key);
             assert.deepEqual(params(dict[key]), Object.keys(values).sort(), lang + " " + key);
-            const text = skillDescription(skill);
+            if (values.target) values.target = kind === "特性-1"
+                ? dict["result.filter." + colors[values.target]] : dict["skill.stat." + values.target];
+            const text = getI18n(key, values);
             assert.notEqual(text, dict["skill.unknown"]);
             assert.doesNotMatch(text, /[{}]|undefined/);
             for (const [name, value] of Object.entries(values)) {
-                let expected = String(value);
-                if (name === "target") {
-                    expected = kind === "特性-1"
-                        ? dict["result.filter." + colors[value]] : dict["skill.stat." + value];
-                }
+                const expected = String(value);
                 assert.ok(expected && text.includes(expected), lang + " " + key + " " + name);
             }
         }
-        assert.equal(skillDescription({ effect: { kind: "unknown" } }), dict["skill.unknown"]);
     }
 });

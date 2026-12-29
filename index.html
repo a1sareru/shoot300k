@@ -281,14 +281,18 @@
         </div>
         <textarea class="string-input-area" name="inventory" data-label="ui.input"
                   data-i18n="input.placeholder" rows="3" spellcheck="false"></textarea>
-        <div class="controls-row">
+        <div class="controls-row display-options">
           <label class="only-owned">
             <input type="checkbox" name="owned" id="calc-only-owned-all" />
             <span data-i18n="calc.option.only-owned-all"></span>
           </label>
           <label>
-            <input type="checkbox" name="skills" checked />
+            <input type="checkbox" name="skills" />
             <span data-i18n="ui.showSkills"></span>
+          </label>
+          <label>
+            <input type="checkbox" name="paged" />
+            <span data-i18n="ui.paged"></span>
           </label>
         </div>
         <div class="filter-panel">
@@ -308,7 +312,7 @@
             <legend>
               <span data-i18n="ui.mode"></span>
               <button type="button" class="open-guide" aria-controls="skill-guide" aria-haspopup="dialog"
-                      data-label="guide.open" hidden>
+                      data-label="guide.open">
                 <span aria-hidden="true">?</span> <span data-i18n="guide.open"></span>
               </button>
             </legend>
@@ -330,6 +334,7 @@
           <button class="submit-btn" type="submit"></button>
           <p class="load-state" role="status"></p>
           <button class="retry" type="button" hidden data-i18n="ui.retry"></button>
+          <button class="restore-options" type="button" hidden data-i18n="ui.restoreOptions"></button>
         </div>
         <p class="error-text validation" role="alert" hidden></p>
       </form>
@@ -353,6 +358,10 @@
       </header>
       <div class="guide-body">
         <div data-i18n="guide.korean-notice"></div>
+        <section class="guide-intro" data-mode="none">
+          <strong data-i18n="ui.none"></strong>
+          <p data-i18n="guide.default"></p>
+        </section>
         <section class="guide-intro" data-mode="simple">
           <strong data-i18n="ui.simple"></strong>
           <p data-i18n="ui.simpleHint"></p>
@@ -363,7 +372,8 @@
           <p data-i18n="ui.weightedHint"></p>
           <p data-i18n="guide.presets"></p>
         </section>
-        <p data-i18n="guide.fifth"></p>
+        <p data-i18n="guide.fifth" data-mode="simple weighted"></p>
+        <p data-i18n="guide.display"></p>
         <p data-i18n="guide.limit"></p>
         <strong data-i18n="guide.categories"></strong>
         <p class="guide-note" data-i18n="guide.details"></p>

@@ -62,6 +62,7 @@
     flex-wrap: wrap;
 }
 .controls-row { justify-content: space-between; gap: 10px 20px; }
+.display-options { justify-content: flex-start; gap: 4px 16px; }
 .calculator button {
     padding: 7px 13px;
     margin: 0;
@@ -179,7 +180,8 @@ html:has(#skill-guide[open]) { overflow: hidden; }
 .guide-intro strong, .guide-groups dt { color: var(--accent); font-weight: 600; }
 .guide-intro p { margin: 4px 0 0; }
 .guide-note { font-size: 13px; color: var(--muted); }
-[data-i18n="guide.korean-notice"] { word-break: keep-all; }
+[data-i18n="guide.korean-notice"], .guide-body:lang(ko), .card-skill:lang(ko),
+.skill-options:lang(ko), [data-i18n="calc-desc-line3"]:lang(ko) { word-break: keep-all; }
 .calculator .guide-note { margin: 6px 0 0; }
 .guide-note a { color: var(--accent); text-decoration: underline; }
 .guide-groups details { border-top: 1px solid var(--line); }
@@ -255,6 +257,17 @@ html[lang="ja"] .guide-original { display: none; }
     flex: none;
 }
 .action-row { justify-content: flex-start; }
+.calculator button.restore-options {
+    margin-inline-start: auto;
+    padding: 3px 5px;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--muted);
+    border: 0;
+    background: transparent;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
 .calculator .submit-btn {
     color: var(--container-bg);
     background: var(--accent);
@@ -263,7 +276,7 @@ html[lang="ja"] .guide-original { display: none; }
     font-size: 16px;
 }
 .calculator .submit-btn:hover { background: var(--accent); filter: brightness(1.14); }
-.calculator .error-text, .unverified { color: var(--color-red); }
+.calculator .error-text { color: var(--color-red); }
 .calculator .load-state, .result-guide p { margin: 0; }
 .result-guide { margin: 0 0 10px; }
 .result-heading {
@@ -307,8 +320,10 @@ html[lang="ja"] .guide-original { display: none; }
 .card-unowned-prophecy { box-shadow: inset 0 0 0 3px var(--highlight-prophecy); }
 .team-tags, .candidate-label { justify-content: center; gap: 3px; }
 .team-tags { flex-wrap: wrap; }
-.team-tags img, .candidate-label img { width: 54px; max-width: 47%; height: auto; }
-.team-tags:has(> :nth-child(3):last-child) img { width: min(54px, (100% - 6px) / 3); }
+.trait { width: 54px; max-width: 47%; }
+.trait img { display: block; width: 100%; height: auto; }
+.trait > span { display: none; }
+.team-tags:has(> :nth-child(3):last-child) .trait { width: min(54px, (100% - 6px) / 3); }
 .team-tags:has(> :nth-child(4)) { max-width: 111px; align-self: center; }
 .candidate-label {
     justify-content: flex-start;
@@ -336,25 +351,17 @@ html[lang="ja"] .guide-original { display: none; }
     max-width: 170px;
     align-self: center;
 }
-.hide-skills .card-skills { display: none; }
-.calculator button.card-skill {
-    grid-row: 1;
+.calculator:has(input[name="skills"]:not(:checked)) .card-skills { display: none; }
+.card-skill {
     display: flex;
     flex-direction: column;
     align-items: center;
     gap: 2px;
-    padding: 2px 0;
-    border: 0;
-    background: transparent;
-    color: var(--text-color);
-    font: inherit;
     font-size: 11px;
     line-height: 1.3;
     text-wrap: balance;
 }
-.calculator .card-skill:is(:hover, [aria-expanded="true"]) { background: var(--accent-tint); }
 .card-skill img { width: 32px; height: 32px; }
-.skill-detail { grid-column: 1 / -1; text-align: left; }
 @media (max-width: 920px) {
     .calculator { margin-inline: 6px; font-size: 14px; }
     .team-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -381,13 +388,42 @@ html[lang="ja"] .guide-original { display: none; }
     }
     .tab-content { padding-top: 6px; margin-inline: 0; }
     .calculator button { font-size: 13px; padding: 6px 10px; }
+    .display-options { gap: 4px 12px; font-size: 13px; }
+    .display-options label { gap: 4px; min-height: 28px; }
     .filter-panel { padding: 12px; }
-    .team-grid, .team-grid.fixed-four, .team-grid.candidates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .result-group header { gap: 4px; font-size: 12px; }
+    .team-grid {
+        display: flex;
+        gap: 5px;
+        overflow-x: auto;
+        overscroll-behavior-x: contain;
+        scroll-snap-type: x proximity;
+        scrollbar-width: thin;
+    }
+    .result-group header { gap: 4px; font-size: 12px; margin-bottom: 6px; }
     .team-score { font-size: 14px; }
     .result-group .swatch { padding: 2px 5px; }
-    .team-card { padding: 7px 5px; }
-    .teams .result-group { padding: 7px; }
+    .teams .result-group { padding: 6px; margin: 8px 0; contain-intrinsic-size: auto 245px; }
+    .team-card { flex: 0 0 124px; scroll-snap-align: start; padding: 6px 4px; gap: 3px; }
+    .team-card figure .portrait { width: 62px; }
+    .team-card figcaption, .team-card .card-title { font-size: 11px; line-height: 1.35; }
+    .team-card .attribute { width: 15px; height: 15px; }
+    .team-card .card-banner { margin-top: 2px; font-size: 10px; }
+    .card-skill img { width: 24px; height: 24px; }
+    .candidate-label { margin: 6px 0; padding-top: 6px; font-size: 12px; }
+    .team-tags { gap: 2px; }
+    .trait, .team-tags:has(> :nth-child(3):last-child) .trait {
+        width: auto;
+        flex: none;
+        padding: 2px 3px;
+        border-radius: 3px;
+        color: #282432;
+        background: var(--swatch);
+        white-space: nowrap;
+        font: 600 11px/1.25 sans-serif;
+    }
+    .trait.color-1 { --swatch: #ffea9d; }
+    .trait img { display: none; }
+    .trait > span { display: inline; }
     .calculator .pair-limit { flex-direction: row; gap: 8px; align-items: center; }
     .pair-limit span { margin: 0; }
     .calculator .pair-limit input[type=text] { font-size: 16px; padding: 3px 4px; width: 5.5em; }
@@ -398,4 +434,7 @@ html[lang="ja"] .guide-original { display: none; }
     .calculator .skill-options input[type=text] { font-size: 16px; min-height: 30px; }
     .calculator .plain-container { flex-direction: row; gap: 12px; }
     .calculator .plain-image img { max-width: 55px; }
+}
+@media (max-width: 480px) {
+    .display-options .only-owned { flex-basis: 100%; }
 }

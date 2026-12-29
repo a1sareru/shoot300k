@@ -76,7 +76,7 @@ async function showJapaneseExamples() {
 
 function showSkillGuide(mode) {
     for (const section of guide.querySelectorAll("[data-mode]")) {
-        section.hidden = section.dataset.mode !== mode;
+        section.hidden = !section.dataset.mode.split(" ").includes(mode);
     }
     for (const group of guide.querySelectorAll("details")) group.open = false;
     guide.showModal();
@@ -91,6 +91,8 @@ function setupCalculator(tab, prophecy) {
     const fields = form.elements;
     const input = fields.inventory;
     const storage = prophecy ? "prophecyCardInput" : "cardInput";
+    const settingsKey = "shoot300k." + tab.id + ".settings";
+    const restore = find(".restore-options");
     const results = find(".teams");
     const validation = find(".validation");
     const loading = find(".load-state");
@@ -110,10 +112,6 @@ function setupCalculator(tab, prophecy) {
     submit.dataset.i18n = prophecy ? "btn.prophecy" : "btn.calc";
     find(".missing-note").dataset.i18n = prophecy ? "calc-prophecy-line2" : "calc-desc-line2";
     if (prophecy) find(".only-owned").remove();
-    else {
-        fields.owned.checked = localStorage.getItem("calcOnlyOwnedAll") === "true";
-        fields.owned.onchange = () => localStorage.setItem("calcOnlyOwnedAll", fields.owned.checked);
-    }
     input.oninput = () => localStorage.setItem(storage, input.value.trim());
 
     find(".color-options").innerHTML = colorKeys.map((key, i) => `
@@ -122,7 +120,7 @@ function setupCalculator(tab, prophecy) {
             <span data-i18n="${key}"></span>
         </label>`).join("");
     const checkedColors = () => Array.from(form.querySelectorAll('[name="color"]:checked'), el => +el.value);
-    find(".color-options").onchange = event => {
+    find(".color-options").oninput = event => {
         const tooMany = checkedColors().length > 2;
         if (tooMany) event.target.checked = false;
         find(".color-error").hidden = !tooMany;
@@ -143,9 +141,60 @@ function setupCalculator(tab, prophecy) {
             </label>`;
     }).join("");
     const weights = Array.from(fields.weight);
+    const validLimit = value => !value || (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)));
+    const validWeight = value => /^[0-5]$/.test(value);
+
+    // Keep both modes' preferences. Only the active mode participates in scoring.
+    function settings() {
+        return {
+            onlyOwned: Boolean(fields.owned?.checked),
+            skills: fields.skills.checked,
+            paged: fields.paged.checked,
+            colors: checkedColors(),
+            limit: fields.limit.value.trim(),
+            mode: fields.mode.value,
+            selected: Array.from(fields.selected).filter(el => el.checked).map(el => el.value),
+            weights: Object.fromEntries(weights.map(el => [el.dataset.key, el.value.trim()]))
+        };
+    }
+    const defaults = settings();
+    function applySettings(saved) {
+        if (fields.owned) fields.owned.checked = saved.onlyOwned === true;
+        fields.skills.checked = saved.skills === true;
+        fields.paged.checked = saved.paged === true;
+        const colors = Array.isArray(saved.colors) ? saved.colors : [];
+        for (const el of fields.color) el.checked = colors.length <= 2 && colors.includes(+el.value);
+        fields.limit.value = typeof saved.limit === "string" && validLimit(saved.limit) ? saved.limit : "";
+        fields.mode.value = ["simple", "weighted"].includes(saved.mode) ? saved.mode : "none";
+        for (const el of fields.selected) {
+            el.checked = Array.isArray(saved.selected) && saved.selected.includes(el.value);
+        }
+        for (const el of weights) {
+            const value = saved.weights?.[el.dataset.key];
+            el.value = typeof value === "string" && validWeight(value) ? value : el.defaultValue;
+        }
+        setMode();
+    }
+    function rememberSettings() {
+        const current = settings();
+        restore.hidden = JSON.stringify(current) === JSON.stringify(defaults);
+        // An incomplete edit must not overwrite the last valid value.
+        if (!validLimit(current.limit)) current.limit = previous.limit;
+        for (const key of skillKeys) {
+            if (!validWeight(current.weights[key])) current.weights[key] = previous.weights[key];
+        }
+        previous = current;
+        try {
+            if (restore.hidden) localStorage.removeItem(settingsKey);
+            else localStorage.setItem(settingsKey, JSON.stringify(current));
+            if (!prophecy) localStorage.removeItem("calcOnlyOwnedAll");
+        } catch {
+            // A storage quota error must not interrupt the calculation.
+        }
+    }
     function setMode() {
         const mode = fields.mode.value;
-        help.hidden = skillOptions.hidden = find(".skill-actions").hidden = mode === "none";
+        skillOptions.hidden = find(".skill-actions").hidden = mode === "none";
         for (const el of form.querySelectorAll(".simple, .weighted")) {
             el.hidden = !el.classList.contains(mode);
             const control = el.querySelector("input");
@@ -153,7 +202,21 @@ function setupCalculator(tab, prophecy) {
         }
     }
     for (const radio of fields.mode) radio.onchange = setMode;
-    setMode();
+    let saved;
+    try {
+        saved = JSON.parse(localStorage.getItem(settingsKey));
+    } catch {
+        // Ignore malformed preferences.
+    }
+    applySettings(saved || {onlyOwned: localStorage.getItem("calcOnlyOwnedAll") === "true"});
+    let previous = settings();
+    restore.hidden = JSON.stringify(previous) === JSON.stringify(defaults);
+    restore.onclick = () => {
+        applySettings(defaults);
+        find(".color-error").hidden = true;
+        form.dispatchEvent(new Event("input"));
+        submit.focus({preventScroll: true});
+    };
 
     function preset(index) {
         for (const el of weights) el.value = index == null ? "0" : Solver.presets[index][el.dataset.key];
@@ -179,14 +242,14 @@ function setupCalculator(tab, prophecy) {
 
     function readOptions() {
         const limit = fields.limit.value.trim();
-        if (limit && (!/^[1-9]\d*$/.test(limit) || !Number.isSafeInteger(Number(limit)))) {
+        if (!validLimit(limit)) {
             return showError("ui.limitError", fields.limit);
         }
         const mode = fields.mode.value;
         const scores = {};
         if (mode === "weighted") {
             for (const el of weights) {
-                if (!/^[0-5]$/.test(el.value.trim())) return showError("ui.weightError", el);
+                if (!validWeight(el.value.trim())) return showError("ui.weightError", el);
                 scores[el.dataset.key] = Number(el.value);
             }
         }
@@ -216,6 +279,7 @@ function setupCalculator(tab, prophecy) {
             const {cards, groups} = await getCalculationData();
             if (current !== version) return;
             if (query) {
+                state?.observer?.disconnect();
                 state = {...query, cards, page: 1, ...Solver.solve(groups, cards, query.owned, query.options)};
                 delete results.dataset.i18n;
                 renderPage(tab, state, goToPage);
@@ -230,13 +294,22 @@ function setupCalculator(tab, prophecy) {
     }
 
     form.addEventListener("input", event => {
+        if (event.target !== input) rememberSettings();
+        if (event.target === fields.skills) return;
+        if (event.target === fields.paged) {
+            if (state) {
+                state.page = 1;
+                renderPage(tab, state, goToPage);
+            }
+            return;
+        }
         validation.hidden = true;
         form.querySelectorAll("[aria-invalid]").forEach(el => el.removeAttribute("aria-invalid"));
-        if (event.target === fields.skills) return;
         // Invalidate a pending calculation and any visible rows with outdated filters.
         ++version;
         if (loading.dataset.i18n === "ui.loading") status("");
         if (state) {
+            state.observer?.disconnect();
             state = null;
             results.replaceChildren();
             find(".result-count").textContent = "";
@@ -253,17 +326,6 @@ function setupCalculator(tab, prophecy) {
         const options = readOptions();
         if (options) load({owned, options});
     };
-    fields.skills.onchange = () => tab.classList.toggle("hide-skills", !fields.skills.checked);
-    results.addEventListener("click", event => {
-        const button = event.target.closest(".card-skill");
-        if (!button) return;
-        const open = button.getAttribute("aria-expanded") !== "true";
-        for (const item of button.parentElement.querySelectorAll(".card-skill")) {
-            const active = item === button && open;
-            item.setAttribute("aria-expanded", String(active));
-            item.nextElementSibling.hidden = !active;
-        }
-    });
     retry.onclick = () => retrySubmit ? form.requestSubmit() : load();
     tab.addEventListener("preload", () => { if (!state && !loading.textContent) load(); });
     document.addEventListener("languagechange", () => {
