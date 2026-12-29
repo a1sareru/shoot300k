@@ -5,3 +5,6 @@ local_*
 raw*
 solutions
 tmp*
+
+__pycache__/
+*.pyc

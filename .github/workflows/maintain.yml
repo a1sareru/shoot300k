@@ -2,40 +2,57 @@ name: maintain
 
 on:
   schedule:
-    - cron: "0 19 * * 0"   # Sunday 19:00 UTC = Monday 03:00 UTC+8
-  workflow_dispatch:        # Manual trigger is also possible
+    - cron: "0 19 * * 0"  # Monday 03:00 UTC+8
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Verify BWiki data without publishing changes"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
 
+concurrency:
+  group: maintain
+  cancel-in-progress: false
+
 jobs:
   update-data:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v6
         with:
-          token: ${{ secrets.PAT_PUSH }}
-
-      - name: Who am I
-        run: |
-          curl -s -H "Authorization: Bearer ${{ secrets.PAT_PUSH }}" \
-              https://api.github.com/user
-
-      - name: Set up Python
-        uses: actions/setup-python@v6
+          token: ${{ secrets.PAT_PUSH || github.token }}
+      - uses: actions/setup-python@v6
         with:
-          python-version: '3.x'
-
-      - name: Install dependencies
-        run: pip install requests beautifulsoup4
-
-      - name: Run maintain.py
-        run: python scripts/maintain.py
-
-      - name: Commit and push changes
+          python-version: "3.10"
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+      - run: python -m pip install -r scripts/requirements.txt
+      - run: python -B -m unittest discover -s scripts -p 'test_*.py'
+      - name: Fetch and validate BWiki in the temporary runner checkout
+        env:
+          BWIKI_SESSDATA: ${{ secrets.BWIKI_SESSDATA }}
+        run: python -B scripts/maintain.py --refresh-icons
+      - name: Check generated files and validate both solution formats
         run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add public scripts
-          git commit -m "Auto update data" || echo "No changes to commit"
-          git push origin main
+          python -B scripts/maintain.py --check
+          python -B scripts/calc.py \
+            -c public/data/character_card.csv \
+            -b public/data/card_give_characteristic.csv \
+            -g public/data/card_give_characteristic_grow_list.csv \
+            -t public/data/characteristics_normal.csv -o solutions/
+          node --test tests/*.test.cjs
+      - name: Commit and push validated data
+        if: github.ref == 'refs/heads/main' && !inputs.dry_run
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/data public/images/card_icons public/images/skills scripts/maintain-log
+          if ! git diff --cached --quiet; then
+            git commit -m "Sync card data and icons from mahoyaku BWiki"
+            git push origin HEAD:main
+          fi

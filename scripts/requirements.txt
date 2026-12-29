@@ -1,2 +1,2 @@
-argparse
-pandas
+requests>=2.31
+Pillow>=10
