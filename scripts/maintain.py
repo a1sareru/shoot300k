@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 from bwiki_client import BWikiError, Client
-from skill_index import ATTRIBUTES, build_skill_index, icon_names, parse_effect, skill_icon_name
+from skill_index import ATTRIBUTES, build_skill_index, icon_names, skill_record
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path("public/data")
@@ -94,6 +94,9 @@ def build_tables(root, stage, cards):
     silver = {r["id"] for r in traits if r["rarity"] == "3"}
     table = read_csv(old / "character_card.csv")
     previous = {int(row["id"]): row for row in table}
+    checkpoint = root / LOG / "last_card_info_id.txt"
+    if checkpoint.is_file() and int(checkpoint.read_text()) > internal(len(cards)):
+        raise ValueError("Wiki response ends before the last successful checkpoint")
     if (not cards or list(cards) != list(range(1, len(cards) + 1))
             or len(previous) != len(table) or set(previous) - {internal(n) for n in cards}):
         raise ValueError("Card list shrank, contains duplicates or has gaps")
@@ -225,6 +228,8 @@ def verify(root, stage):
     if int(file(LOG / "last_card_info_id.txt").read_text()) != ids[-1]:
         raise ValueError("Invalid maintenance checkpoint")
     silver = {r["id"] for r in read_csv(file(DATA / "characteristics_normal.csv")) if r["rarity"] == "3"}
+    for tag in silver:
+        validate_png(file(IMAGES / "characteristics" / f"{tag}.png"))
     sources = [grouped_traits(file(DATA / name))[1] for name in TRAITS]
     if any(set(groups) - set(ids) for groups in sources):
         raise ValueError("Unlinked trait rows")
@@ -243,8 +248,8 @@ def verify(root, stage):
                 or (card["acquisition"] in PERMANENT) != card["permanent"]):
             raise ValueError(f"Card {n}: inconsistent index")
         for skill in card["skills"]:
-            if (not skill["raw"] or skill["icon"] != skill_icon_name(skill["key"], card["attribute"])
-                    or parse_effect(skill["raw"]) != skill["effect"]):
+            if (not skill["raw"] or not skill["key"]
+                    or skill != skill_record(skill["key"], skill["raw"], card["attribute"])):
                 raise ValueError(f"Card {n}: inconsistent skill")
     for path in image_paths(len(rows), index):
         validate_png(file(path))

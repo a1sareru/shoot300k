@@ -80,6 +80,7 @@ class SnapshotTest(unittest.TestCase):
         for relative in m.image_paths(1, index):
             (self.stage / relative).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy(m.ROOT / relative, self.stage / relative)
+        shutil.copytree(m.ROOT / m.IMAGES / "characteristics", self.root / m.IMAGES / "characteristics")
         m.verify(self.root, self.stage)
         (self.stage / relative).write_bytes(b"not a png")
         with self.assertRaises(OSError):

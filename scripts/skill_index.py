@@ -86,7 +86,11 @@ def _skill(card_id: int, card: dict, slot: int, attribute: str) -> dict:
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError(f"Card {card_id} {prefix} 缺少 LV5 效果")
 
-    key = f"{kind.strip()}-{number}"
+    return skill_record(f"{kind.strip()}-{number}", raw, attribute)
+
+
+def skill_record(key: str, raw: str, attribute: str) -> dict:
+    """Derive effect, icon and review flag from the stored Wiki fields."""
     effect = parse_effect(raw)
     icon = skill_icon_name(key, attribute)
     skill = {"key": key, "icon": icon, "raw": raw, "effect": effect}
