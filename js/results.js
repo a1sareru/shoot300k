@@ -15,13 +15,15 @@ function skillHTML(skill) {
     const name = getI18n("skill.name." + skill.key, {}, getI18n("skill.unknown"));
     const icon = skill.icon
         ? `<img loading="lazy" src="public/images/skills/${encodeURIComponent(skill.icon)}" alt="">` : "";
-    return `<details class="card-skill">
-        <summary>${icon}<span>${escapeHTML(name)}</span>${skill.unverified ? " ⚠" : ""}</summary>
+    const japanese = document.documentElement.lang === "ja" || skill.effect.kind === "unknown";
+    const effect = japanese ? skill.raw : skillDescription(skill);
+    return `<button type="button" class="card-skill" aria-expanded="false" title="${escapeHTML(effect)}">
+        ${icon}<span>${escapeHTML(name)}${skill.unverified ? " ⚠" : ""}</span>
+    </button>
+    <div class="skill-detail" hidden>
         ${skill.unverified ? `<b class="unverified">${getI18n("skill.unverified")}</b>` : ""}
-        <div>Lv.5 · ${escapeHTML(skillDescription(skill))}</div>
-        <details><summary>${getI18n("ui.original")}</summary>
-            <span lang="ja">${escapeHTML(skill.raw)}</span></details>
-    </details>`;
+        Lv.5 · <span${japanese ? ' lang="ja"' : ""}>${escapeHTML(effect)}</span>
+    </div>`;
 }
 
 function tagImages(tags) {
@@ -33,17 +35,17 @@ function teamCard(id, state, best, candidate) {
     const card = state.cards[id];
     const missing = state.owned.has(id) ? "" : state.options.prophecy ? "card-unowned-prophecy" : "card-unowned-calc";
     const attr = colorNames.indexOf(card.attribute);
-    const attribute = attr < 0 ? "" : `<img class="attribute" loading="lazy"
-        src="public/images/skills/Card_${colorNames[attr]}.png" alt="${getI18n(colorKeys[attr])}">`;
+    const attribute = attr < 0 ? undefined : ` <img class="attribute" loading="lazy"
+        src="public/images/skills/Card_${colorNames[attr]}.png" alt="${getI18n(colorKeys[attr])}"> `;
     return `<div class="team-card rarity-${card.rarity} ${missing}" data-id="${id}">
-        <div class="team-tags">${attribute}${candidate ? "" : tagImages(card.tags)}</div>
         <figure>
             <a href="https://wiki.biligame.com/mahoyaku/Card_${id}" target="_blank" rel="noopener noreferrer">
                 <img class="portrait" width="80" height="80" loading="lazy" decoding="async"
                     src="public/images/card_icons/Card_icon_${id}.png" alt="${escapeHTML(card.title)}">
             </a>
-            <figcaption>${formatCardCaption(card, id)}</figcaption>
+            <figcaption>${formatCardCaption(card, id, attribute)}</figcaption>
         </figure>
+        ${candidate ? "" : `<div class="team-tags">${tagImages(card.tags)}</div>`}
         ${best ? `<span class="best">★ ${getI18n("ui.best")}</span>` : ""}
         <div class="card-skills">${card.skills.map(skillHTML).join("")}</div>
     </div>`;

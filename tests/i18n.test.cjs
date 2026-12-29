@@ -75,11 +75,15 @@ test("each preset skill has a name and help independent of the exact boost", () 
     const keys = new Set(presets.flatMap(preset => Object.keys(preset)));
     assert.equal(dictionaries.zh["skill.name.属性-3"], "+50");
     for (const [lang, dict] of Object.entries(dictionaries)) {
+        const labels = new Set();
         for (const key of keys) {
             const name = dict["skill.name." + key];
+            const full = dict["skill.full." + key];
             const help = dict["skill.help." + key];
-            assert.ok(name && help && dict["skill.effect." + key], lang + " " + key);
-            if (lang !== "zh") assert.doesNotMatch(name + help, /[0-9０-９]/);
+            assert.ok(name && full && help && dict["skill.effect." + key], lang + " " + key);
+            assert.ok(!labels.has(name), lang + " " + key);
+            labels.add(name);
+            if (lang !== "zh") assert.doesNotMatch(name + full + help, /[0-9０-９]/);
         }
     }
 });

@@ -28,8 +28,14 @@ function setupSkillGuide() {
                 <span class="guide-count">${keys.length}</span>
             </summary>
             <dl>${keys.map(key => `
-                <dt>${skillPreview(key)}<span data-i18n="skill.name.${key}"></span></dt>
-                <dd id="help-${key}" data-i18n="skill.help.${key}"></dd>`).join("")}</dl>`;
+                <dt>${skillPreview(key)}<span data-i18n="skill.name.${key}"></span>
+                    <small data-i18n="skill.full.${key}"></small></dt>
+                <dd><span id="help-${key}" data-i18n="skill.help.${key}"></span>
+                    <small class="guide-original" data-key="${key}" hidden>
+                        <a target="_blank" rel="noopener noreferrer"><span data-i18n="ui.original"></span> <b></b></a>
+                        <span lang="ja"></span>
+                    </small>
+                </dd>`).join("")}</dl>`;
         guide.querySelector(".guide-groups").append(group);
         group.addEventListener("toggle", () => {
             if (group.open && guide.open) group.scrollIntoView({block: "nearest"});
@@ -40,12 +46,41 @@ function setupSkillGuide() {
     });
 }
 
+// Reuse the loaded card index. Example values belong to that card, not the whole category.
+async function showJapaneseExamples() {
+    if (document.documentElement.lang === "ja" || !guide.querySelector(".guide-original[hidden]")) return;
+    let cards;
+    try {
+        cards = await getCards();
+    } catch {
+        return; // The translated help is still available offline.
+    }
+    const examples = new Map();
+    for (const [id, card] of Object.entries(cards)) {
+        for (const skill of card.skills) {
+            if (skill.raw && !skill.unverified && !examples.has(skill.key)) {
+                examples.set(skill.key, {id, raw: skill.raw});
+            }
+        }
+        if (examples.size === skillKeys.length) break;
+    }
+    for (const el of guide.querySelectorAll(".guide-original")) {
+        const example = examples.get(el.dataset.key);
+        if (!example) continue;
+        el.querySelector("a").href = "https://wiki.biligame.com/mahoyaku/Card_" + example.id;
+        el.querySelector("b").textContent = "#" + example.id;
+        el.querySelector('[lang="ja"]').textContent = example.raw;
+        el.hidden = false;
+    }
+}
+
 function showSkillGuide(mode) {
     for (const section of guide.querySelectorAll("[data-mode]")) {
         section.hidden = section.dataset.mode !== mode;
     }
     for (const group of guide.querySelectorAll("details")) group.open = false;
     guide.showModal();
+    showJapaneseExamples();
     guide.querySelector(".guide-body").scrollTop = 0;
 }
 
@@ -219,6 +254,16 @@ function setupCalculator(tab, prophecy) {
         if (options) load({owned, options});
     };
     fields.skills.onchange = () => tab.classList.toggle("hide-skills", !fields.skills.checked);
+    results.addEventListener("click", event => {
+        const button = event.target.closest(".card-skill");
+        if (!button) return;
+        const open = button.getAttribute("aria-expanded") !== "true";
+        for (const item of button.parentElement.querySelectorAll(".card-skill")) {
+            const active = item === button && open;
+            item.setAttribute("aria-expanded", String(active));
+            item.nextElementSibling.hidden = !active;
+        }
+    });
     retry.onclick = () => retrySubmit ? form.requestSubmit() : load();
     tab.addEventListener("preload", () => { if (!state && !loading.textContent) load(); });
     document.addEventListener("languagechange", () => {

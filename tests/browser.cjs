@@ -90,7 +90,8 @@ async function session(browser, mobile) {
         await button.click();
         await ready(lang);
         assert.ok(await button.isHidden());
-        assert.equal(await find("#lang-switcher summary").textContent(), await button.locator("span").textContent());
+        assert.equal(await find("#lang-switcher summary").textContent(), "🌐");
+        assert.equal(await button.getAttribute("aria-pressed"), "true");
     };
     const width = async label => assert.ok(await page.evaluate(() =>
         document.documentElement.scrollWidth <= innerWidth + 1), label + " overflows viewport");
@@ -99,6 +100,7 @@ async function session(browser, mobile) {
         assert.deepEqual(errors, []);
     };
     await page.goto(origin);
+    assert.equal(await find("#copyright-end").textContent(), await page.evaluate(() => "-" + new Date().getFullYear()));
     await ready(mobile ? "en" : "kr");
     await find("#repo-last-updated").filter({hasText: "2026-12-29"}).waitFor();
     assert.deepEqual(requests.filter(name => name.startsWith("/solutions/")), []);
@@ -132,6 +134,15 @@ async function skillHelp(browser, mobile) {
             return imgs.map(img => decodeURIComponent(img.src.split("/").pop()));
         }), icons);
     };
+    if (mobile) {
+        const tools = find("#view-options");
+        const box = await tools.boundingBox();
+        const main = await find(".container").boundingBox();
+        assert.ok(box.x + box.width <= main.x && box.height > box.width);
+        await page.evaluate(() => window.scrollBy(0, 350));
+        assert.deepEqual(await tools.boundingBox(), box);
+        await page.evaluate(() => window.scrollTo(0, 0));
+    }
     await click("#lang-switcher summary");
     await page.keyboard.press("Escape");
     assert.ok(await find(".language-list").isHidden());
@@ -181,14 +192,27 @@ async function skillHelp(browser, mobile) {
             assert.equal(await guide.locator("details").count(), categories.size);
             assert.deepEqual(await guide.locator("dt img").evaluateAll(imgs =>
                 imgs.map(img => decodeURIComponent(img.src.split("/").pop()))), icons);
-            assert.deepEqual(await guide.locator("dt").allTextContents(),
+            assert.deepEqual(await guide.locator("dt span").allTextContents(),
                 names.map(key => dict["skill.name." + key]));
-            assert.deepEqual(await guide.locator("dd").allTextContents(),
+            assert.deepEqual(await guide.locator("dt small").allTextContents(),
+                names.map(key => dict["skill.full." + key]));
+            assert.deepEqual(await guide.locator("dd > span").allTextContents(),
                 names.map(key => dict["skill.help." + key]));
             const group = guide.locator('[data-category="属性"]');
             await group.locator("summary").click();
             assert.ok(await group.locator("dd").last().isVisible());
-            assert.equal(await group.locator("dd").last().textContent(), dict["skill.help.属性-3"]);
+            assert.equal(await group.locator("dd > span").last().textContent(), dict["skill.help.属性-3"]);
+            const examples = group.locator(".guide-original");
+            if (lang === "ja") assert.ok(await examples.first().isHidden());
+            else {
+                await examples.last().waitFor();
+                for (const {key, href, raw} of await guide.locator(".guide-original").evaluateAll(els =>
+                    els.map(el => ({key: el.dataset.key, href: el.querySelector("a").href,
+                        raw: el.querySelector('[lang="ja"]').textContent})))) {
+                    const card = cards[href.split("Card_")[1]];
+                    assert.ok(card.skills.some(s => s.key === key && s.raw === raw && !s.unverified));
+                }
+            }
             assert.ok(await guide.evaluate(el => {
                 const body = el.querySelector(".guide-body");
                 const box = el.getBoundingClientRect();
@@ -304,13 +328,25 @@ async function desktop(browser) {
         assert.equal(await inventory.inputValue(), skillCase);
         // Teams use content-visibility:auto. Off-screen innerText can be empty.
         assert.equal(await find("#calc .team-score").textContent(), dict["ui.hits"].replace("{score}", "1"));
-        const name = await skill.locator("summary span").textContent();
+        const card = find('#calc [data-id="71"]').first();
+        assert.equal(await card.locator(".team-tags .attribute").count(), 0);
+        assert.equal(await card.locator("figcaption .attribute").count(), 1);
+        assert.doesNotMatch(await card.locator("figcaption").textContent(), /\|/);
+        const name = await skill.locator("span").textContent();
         assert.equal(name, dict["skill.name.属性-3"]);
         if (lang !== "zh") assert.doesNotMatch(name, /\d/);
-        await skill.locator("> summary").click();
-        assert.match(await skill.locator("> div").innerText(), /15/);
-        await skill.locator("details summary").click();
-        assert.equal(await skill.locator('[lang="ja"]').innerText(), cards[71].skills[0].raw);
+        const detail = card.locator(".skill-detail").first();
+        assert.ok(await detail.isHidden());
+        await skill.click();
+        assert.match(await detail.innerText(), /15/);
+        if (lang === "ja") assert.equal(await detail.locator("span").innerText(), cards[71].skills[0].raw);
+        assert.equal(await card.locator("details").count(), 0);
+        const second = card.locator(".card-skill").last();
+        await second.click();
+        assert.ok(await detail.isHidden());
+        assert.equal(await second.getAttribute("aria-expanded"), "true");
+        await second.click();
+        assert.equal(await card.locator(".skill-detail:visible").count(), 0);
         await width(lang);
     }
 

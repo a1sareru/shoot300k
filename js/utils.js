@@ -160,7 +160,7 @@ function escapeHTML(value) {
     })[s]);
 }
 
-function formatCardCaption(card, id) {
+function formatCardCaption(card, id, separator = " | ") {
     const [title, actor] = card.title.replace(/^【/, "").split("】");
     const name = fromNamaeGetName(actor) || actor || "";
     const series = card.permanent ? "kojo" : card.series.replace(/^(adult_)?kojo$/, "");
@@ -169,7 +169,7 @@ function formatCardCaption(card, id) {
         '<span data-i18n="card.banner.not-kojo">' + getI18n("card.banner.not-kojo") + "</span></span>";
     return '<a href="https://wiki.biligame.com/mahoyaku/Card_' + id +
         '" target="_blank" rel="noopener noreferrer"><strong class="card-title">' +
-        escapeHTML(title) + "</strong></a><br>" + escapeHTML(name) + " | " + id + banner;
+        escapeHTML(title) + "</strong></a><br>" + escapeHTML(name) + separator + id + banner;
 }
 
 function parseOwned(text) {
