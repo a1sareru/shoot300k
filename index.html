@@ -23,21 +23,6 @@
 <body>
   <!-- 固定顶部的导航栏 -->
   <nav class="navbar">
-    <div id="view-options">
-      <details id="lang-switcher">
-        <summary data-label="ui.language" aria-label="Language">🌐</summary>
-        <div class="language-list">
-          <button class="lang-text" data-lang="zh" lang="zh"><span aria-hidden="true">🇨🇳</span> 简体中文</button>
-          <button class="lang-text" data-lang="ja" lang="ja"><span aria-hidden="true">🇯🇵</span> 日本語</button>
-          <button class="lang-text" data-lang="en" lang="en"><span aria-hidden="true">🇺🇸</span> English</button>
-          <button class="lang-text" data-lang="kr" lang="ko"><span aria-hidden="true">🇰🇷</span> 한국어</button>
-        </div>
-      </details>
-      <button id="toggle-theme" data-label="ui.theme" aria-label="Theme">
-        <i class="oma oma-crescent-moon"></i><i class="oma oma-sun"></i>
-      </button>
-      <button id="language-error" hidden></button>
-    </div>
     <a class="nav-item" href="#topPage" data-target="topPage" data-i18n="top.nav-topPage"><i class='oma oma-star'></i> 首页</a>
     <a class="nav-item" href="#selectCards" data-target="selectCards" data-i18n="top.nav-selectCards"><i
         class='oma oma-flower-playing-cards'></i> 持有卡牌</a>
@@ -46,6 +31,21 @@
       予言書(仮)</a>
     <a class="nav-item" href="#about" data-target="about" data-i18n="top.nav-about"><i class='oma oma-shushing-face'></i> 关于</a>
   </nav>
+  <div id="view-options">
+    <details id="lang-switcher">
+      <summary data-label="ui.language" aria-label="Language">🌐</summary>
+      <div class="language-list">
+        <button class="lang-text" data-lang="zh" lang="zh"><span aria-hidden="true">🇨🇳</span> 简体中文</button>
+        <button class="lang-text" data-lang="ja" lang="ja"><span aria-hidden="true">🇯🇵</span> 日本語</button>
+        <button class="lang-text" data-lang="en" lang="en"><span aria-hidden="true">🇺🇸</span> English</button>
+        <button class="lang-text" data-lang="kr" lang="ko"><span aria-hidden="true">🇰🇷</span> 한국어</button>
+      </div>
+    </details>
+    <button id="toggle-theme" data-label="ui.theme" aria-label="Theme">
+      <i class="oma oma-crescent-moon"></i><i class="oma oma-sun"></i>
+    </button>
+    <button id="language-error" hidden></button>
+  </div>
 
   <!-- 各个页面 -->
   <div class="container">
@@ -54,14 +54,14 @@
       <p id="repo-last-updated" style="text-align: right;" class="komejirushi-text"></p>
       <div style="font-size: 0.8em; text-align: center;color:#cc8eb5;">
         <span class="decorate-with-stars">
-          左上のフラグアイコンをクリックすると言語を切り替えられます。現在対応している言語：中国語（簡体字）、日本語、英語、韓国語。
+          左上の地球儀アイコンをクリックすると言語を切り替えられます。現在対応している言語：中国語（簡体字）、日本語、英語、韓国語。
         </span><br><span class="decorate-with-stars">
-          Click the flag icon at the top left to switch languages. Currently supported languages: Simplified Chinese,
+          Click the globe icon at the top left to switch languages. Currently supported languages: Simplified Chinese,
           Japanese, English, Korean.
         </span><br><span class="decorate-with-stars">
-          왼쪽 상단에 있는 깃발 아이콘을 클릭하면 언어를 변경할 수 있습니다. 현재 지원 언어: 중국어(간체), 일본어, 영어, 한국어.
+          왼쪽 상단에 있는 지구본 아이콘을 클릭하면 언어를 변경할 수 있습니다. 현재 지원 언어: 중국어(간체), 일본어, 영어, 한국어.
         </span><br><span class="decorate-with-stars">
-          点击左上角的旗帜小图标可切换语言。当前支持：简体中文、日文、英文、韩文。
+          点击左上角的地球小图标可切换语言。当前支持：简体中文、日文、英文、韩文。
         </span>
       </div>
       <hr>
@@ -360,8 +360,8 @@
         </section>
         <section class="guide-intro" data-mode="weighted">
           <strong data-i18n="ui.weighted"></strong>
-          <p data-i18n="guide.presets"></p>
           <p data-i18n="ui.weightedHint"></p>
+          <p data-i18n="guide.presets"></p>
         </section>
         <p data-i18n="guide.fifth"></p>
         <p data-i18n="guide.limit"></p>
@@ -533,7 +533,7 @@
 
   <!-- 底栏 -->
   <footer class="bottom-bar text-center">
-    <p>© 2025 とある名無し賢者. All rights waived.</p>
+    <p>© 2025<span id="copyright-end"></span> とある名無し賢者. All rights waived.</p>
   </footer>
   <script data-goatcounter="https://krkr.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>

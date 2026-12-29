@@ -920,7 +920,7 @@ hr {
     position: fixed;
     top: 80px;
     left: 6px;
-    z-index: 2;
+    z-index: 999;
 }
 #view-options button, #lang-switcher summary {
     display: flex;
@@ -971,16 +971,23 @@ hr {
 #view-options .lang-text.active { background: #ffac5a; color: #333; }
 @media (max-width: 760px) {
     #view-options {
-        position: static;
-        justify-self: center;
-        flex-direction: row;
+        top: 96px;
+        left: env(safe-area-inset-left, 0px);
         padding: 0;
+        background: transparent;
+        border: 0;
+        box-shadow: none;
     }
-    #view-options .language-list, #view-options #language-error {
-        top: calc(100% + 4px);
-        left: 10px;
+    #lang-switcher summary, #view-options #toggle-theme {
+        width: 30px;
+        height: 34px;
     }
-    #view-options .lang-text { height: 42px; }
+    #lang-switcher summary { font-size: 17px; }
+    #view-options .language-list {
+        max-height: calc(100dvh - 104px);
+        overflow-y: auto;
+    }
+    #view-options .lang-text { height: 40px; flex: none; }
 }
 
 /* red text */

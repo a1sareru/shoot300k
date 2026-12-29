@@ -1,3 +1,6 @@
+const year = new Date().getFullYear();
+if (year > 2025) document.getElementById("copyright-end").textContent = "-" + year;
+
 async function readDate(path) {
     const response = await fetch(path);
     if (!response.ok) throw new Error(path);

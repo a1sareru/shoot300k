@@ -51,7 +51,6 @@ async function loadLanguage(lang) {
         const active = el.dataset.lang === lang;
         el.classList.toggle("active", active);
         el.setAttribute("aria-pressed", String(active));
-        if (active) document.querySelector("#lang-switcher summary").textContent = el.querySelector("span").textContent;
     }
     translatePage();
     for (const control of document.querySelectorAll("#view-options [data-label]")) {
