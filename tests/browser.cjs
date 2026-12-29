@@ -1,0 +1,301 @@
+// Manual regression: node tests/browser.cjs
+// Playwright may be supplied via NODE_PATH. TEST_BROWSER selects a Chromium executable.
+// Build the solutions first, or point SOLUTIONS_DIR at the matching build.
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const {once} = require("node:events");
+const {chromium} = require("playwright");
+
+const root = path.resolve(__dirname, "..");
+const solutions = fs.realpathSync(process.env.SOLUTIONS_DIR || path.join(root, "solutions"));
+const indexPath = "/public/data/card_index.json";
+const solutionPath = "/solutions/full_solution.json";
+const cards = require(path.join(root, indexPath));
+const corrections = "10,249,732,1214,1643";
+const selected = "1643,1214,732,249,10";
+const types = {
+    ".html": "text/html", ".css": "text/css", ".js": "text/javascript",
+    ".json": "application/json", ".webmanifest": "application/manifest+json",
+    ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif", ".ico": "image/x-icon"
+};
+
+// The development server must never expose the checkout root or follow symlinks.
+const server = http.createServer(async (req, res) => {
+    try {
+        const url = new URL(req.url, "http://localhost");
+        const name = decodeURIComponent(url.pathname.slice(1)) || "index.html";
+        if (name === "repo-last-update" || name === "data-last-update") {
+            return res.end("2026-12-29");
+        }
+        const [dir, ...parts] = name.split("/");
+        const directory = ["js", "css", "public", "lang", "static", "solutions"].includes(dir);
+        if ((!directory && !["index.html", "site.webmanifest"].includes(name)) ||
+            parts.some(part => !part || part.startsWith(".") || part.includes("\\"))) {
+            return res.writeHead(404).end();
+        }
+        const file = dir === "solutions" ? path.join(solutions, ...parts) : path.join(root, name);
+        const mime = types[path.extname(file)];
+        if (!mime || await fs.promises.realpath(file) !== file) return res.writeHead(404).end();
+        const bytes = await fs.promises.readFile(file);
+        res.writeHead(200, {"Content-Type": mime}).end(bytes);
+    } catch {
+        res.writeHead(404).end();
+    }
+});
+
+async function session(browser, mobile) {
+    const origin = "http://127.0.0.1:" + server.address().port;
+    const page = await browser.newPage({
+        locale: mobile ? "en-US" : "ko-KR",
+        viewport: mobile ? {width: 375, height: 812} : {width: 1280, height: 900},
+        isMobile: mobile, hasTouch: mobile
+    });
+    page.setDefaultTimeout(10000);
+    const requests = [];
+    const errors = [];
+    const fail = new Set();
+    const paused = new Map();
+    const pause = name => {
+        let release;
+        paused.set(name, new Promise(resolve => { release = resolve; }));
+        return () => { paused.delete(name); release(); };
+    };
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("response", response => {
+        if (response.status() === 404) errors.push("Missing asset " + response.url());
+    });
+    await page.route("**/*", async route => {
+        const {origin: host, pathname} = new URL(route.request().url());
+        if (host !== origin) return route.abort();
+        requests.push(pathname);
+        if (fail.has(pathname)) return route.fulfill({status: 503, body: "offline"});
+        if (paused.has(pathname)) await paused.get(pathname);
+        return route.continue();
+    });
+    const find = selector => page.locator(selector);
+    const count = name => requests.filter(p => p === name).length;
+    const click = selector => find(selector).click();
+    const tab = id => click(`.nav-item[data-target="${id}"]`);
+    const ready = lang => find(`.lang-text.active[data-lang="${lang}"]`).waitFor();
+    const width = async label => assert.ok(await page.evaluate(() =>
+        document.documentElement.scrollWidth <= innerWidth + 1), label + " overflows viewport");
+    const done = async () => {
+        await page.close();
+        assert.deepEqual(errors, []);
+    };
+    await page.goto(origin);
+    await ready(mobile ? "en" : "kr");
+    await find("#repo-last-updated").filter({hasText: "2026-12-29"}).waitFor();
+    assert.deepEqual(requests.filter(name => name.startsWith("/solutions/")), []);
+    return {page, find, count, click, tab, ready, width, done, fail, pause};
+}
+
+async function desktop(browser) {
+    const {page, find, count, click, tab, ready, width, done, pause} = await session(browser, false);
+    assert.equal(await find("html").getAttribute("lang"), "ko");
+    await tab("selectCards");
+    const picker = find("#selected-ids");
+    const toggle = find('#card-list [data-id="1643"] .picker-toggle');
+    await toggle.waitFor();
+    assert.equal(await find("#card-list .card").count(), Object.keys(cards).length);
+    assert.equal(await toggle.locator("img").getAttribute("loading"), "lazy");
+    await toggle.press("Space");
+    assert.equal(await picker.inputValue(), "1643");
+    await click("#toggle-sr");
+    assert.equal(await find("#card-list .selected.silver-border").count(),
+        Object.values(cards).filter(card => card.rarity === 3).length);
+    await click("#toggle-sr");
+    assert.equal(await picker.inputValue(), "1643");
+    await picker.fill("10,,249");
+    await click("#apply-selection");
+    await find("#card-manager-error").waitFor();
+    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+    await picker.fill(corrections + ",10");
+    await click("#apply-selection");
+    assert.equal(await picker.inputValue(), selected);
+    await click("#filter-ssr");
+    assert.equal(await find("#card-list .silver-border:visible").count(), 0);
+    assert.ok(await find("#toggle-sr").isDisabled());
+    assert.equal(count(solutionPath), 0);
+
+    // Both tabs should share the same in-flight preload, even on a slow network.
+    const release = pause(solutionPath);
+    try {
+        const started = page.waitForRequest("**" + solutionPath);
+        await tab("calc");
+        await started;
+        await tab("prophecy");
+        await tab("calc");
+    } finally {
+        release();
+    }
+    await click("#calc .use-selection");
+    const inventory = find("#card-input");
+    const results = find("#calc .result-group");
+    const submit = () => click("#submit-calc");
+    assert.equal(await inventory.inputValue(), selected);
+    await submit();
+    await results.nth(1).waitFor();
+    assert.equal(await results.count(), 2);
+    await click("#calc-only-owned-all");
+    await submit();
+    await results.first().waitFor();
+    assert.equal(await results.count(), 1);
+    assert.equal(await find("#calc .card-unowned-calc").count(), 0);
+    await tab("selectCards");
+    assert.equal(await picker.inputValue(), selected);
+    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+    await click("#filter-ssr");
+    await find('#card-list [data-id="10"].selected').waitFor();
+    await tab("calc");
+    await results.first().waitFor();
+
+    const skillCase = "71,565,825,1004,1214";
+    await inventory.fill(skillCase);
+    await click('#calc [name="mode"][value="simple"]');
+    await click('#calc [name="selected"][value="属性-3"]');
+    await submit();
+    const skill = find('#calc [data-id="71"] .card-skill').first();
+    await skill.waitFor();
+    assert.equal(await results.count(), 1);
+    await click('#calc [name="skills"]');
+    assert.ok(await skill.isHidden());
+    await click('#calc [name="skills"]');
+    for (const lang of ["zh", "ja", "en", "kr"]) {
+        await click(`.lang-text[data-lang="${lang}"]`);
+        await ready(lang);
+        const dict = require(path.join(root, "lang", lang + ".json"));
+        assert.equal(await inventory.inputValue(), skillCase);
+        // Teams use content-visibility:auto. Off-screen innerText can be empty.
+        assert.equal(await find("#calc .team-score").textContent(), dict["ui.hits"].replace("{score}", "1"));
+        const name = await skill.locator("summary span").textContent();
+        assert.equal(name, dict["skill.name.属性-3"]);
+        if (lang !== "zh") assert.doesNotMatch(name, /\d/);
+        await skill.locator("> summary").click();
+        assert.match(await skill.locator("> div").innerText(), /15/);
+        await skill.locator("details summary").click();
+        assert.equal(await skill.locator('[lang="ja"]').innerText(), cards[71].skills[0].raw);
+        await width(lang);
+    }
+
+    await click('#calc [name="mode"][value="weighted"]');
+    await click('#calc [data-preset="0"]');
+    assert.equal(await find('#calc [name="mode"]:checked').inputValue(), "weighted");
+    assert.equal(await find('#calc [name=weight][data-key="属性-3"]').inputValue(), "1");
+    await submit();
+    const score = find("#calc .team-score");
+    assert.match(await score.textContent(), /31/);
+    await click("#calc-only-owned-all");
+    await inventory.fill("204,937,1243,1562,167");
+    for (const color of [2, 1, 3]) await click(`#calc [name="color"][value="${color}"]`);
+    await find("#calc .color-error").waitFor();
+    assert.equal(await find("#calc [name=color]:checked").count(), 2);
+    const limit = find("#calc [name=limit]");
+    await limit.fill("0");
+    await submit();
+    await find("#calc .validation[data-i18n='ui.limitError']").waitFor();
+    await limit.fill("1");
+    await find("#calc [name=weight]").first().fill("6");
+    await submit();
+    await find("#calc .validation[data-i18n='ui.weightError']").waitFor();
+    for (const [preset, expected, best] of [[0, 43, 480], [1, 23, 1624]]) {
+        await click(`#calc [data-preset="${preset}"]`);
+        await submit();
+        await score.waitFor();
+        assert.equal(await results.getAttribute("data-colors"), "1,2");
+        assert.equal(Number((await score.textContent()).match(/\d+/)[0]), expected);
+        await find(`#calc .candidates [data-id="${best}"] .best`).waitFor();
+        assert.deepEqual((await find("#calc .result-count").innerText()).match(/\d+/g), ["2", "1"]);
+    }
+
+    await click('#calc [name="mode"][value="none"]');
+    await limit.fill("");
+    await click('#calc [name=color][value="2"]');
+    await inventory.fill(Object.keys(cards).join(","));
+    await submit();
+    await find("#calc .pagination .next").first().click();
+    assert.equal(await results.count(), 30);
+    assert.equal(await results.first().locator("header b").textContent(), "#31");
+    assert.ok((await results.evaluateAll(rows => rows.map(row => row.dataset.colors)))
+        .every(pair => pair.split(",").includes("1")));
+    await find("#calc .pagination .prev").first().click();
+    assert.equal(await results.first().locator("header b").textContent(), "#1");
+    await inventory.fill("167,71,297");
+    await submit();
+    await find("#calc .result-count").filter({hasText: /0/}).waitFor();
+    assert.equal(await results.count(), 0);
+
+    await tab("prophecy");
+    await click("#prophecy .use-selection");
+    const prophecy = find("#prophecy-card-input");
+    assert.equal(await prophecy.inputValue(), selected);
+    for (const [ids, missing] of [["71,565,825", 2], ["71,565", 3]]) {
+        await prophecy.fill(ids);
+        await click("#submit-prophecy-calc");
+        await find("#prophecy .result-group").waitFor();
+        assert.equal(await find("#prophecy .card-unowned-prophecy").count(), missing);
+        assert.equal(await find("#prophecy .weak-note").isVisible(), missing === 3);
+    }
+    assert.equal(count(indexPath), 1);
+    assert.equal(count(solutionPath), 1);
+    await tab("selectCards");
+    await page.reload();
+    await ready("kr");
+    await toggle.waitFor();
+    assert.equal(await picker.inputValue(), "");
+    assert.equal(await find("#card-list .selected").count(), 0);
+    await done();
+    console.log("Desktop: picker, cache, four languages, skills, ranking, paging and prophecy passed");
+}
+
+async function mobile(browser) {
+    const {find, count, click, tab, width, done, fail} = await session(browser, true);
+    fail.add(indexPath);
+    await tab("selectCards");
+    await find("#card-list button[data-i18n='ui.retry']").waitFor();
+    fail.delete(indexPath);
+    await click("#card-list button[data-i18n='ui.retry']");
+    await find("#card-list .card").first().waitFor();
+    await width("mobile picker");
+    fail.add(solutionPath);
+    await tab("calc");
+    await find("#calc .retry").waitFor();
+    await find("#card-input").fill("71,565,825,1004,1214");
+    await click("#submit-calc");
+    await find("#calc .retry").waitFor();
+    fail.delete(solutionPath);
+    await click("#calc .retry");
+    await find("#calc .result-group").first().waitFor();
+    assert.equal(count(indexPath), 2);
+    assert.equal(count(solutionPath), 3);
+    await width("mobile results");
+    await click('#calc [name="mode"][value="weighted"]');
+    await click('#calc [data-preset="0"]');
+    await click("#submit-calc");
+    await find("#calc .team-score").first().waitFor();
+    await width("mobile weights");
+    await done();
+    console.log("Mobile: card index and solution failures, retry and 375px layout passed");
+}
+
+(async () => {
+    fs.accessSync(path.join(solutions, "full_solution.json"), fs.constants.R_OK);
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    let browser;
+    try {
+        browser = await chromium.launch({executablePath: process.env.TEST_BROWSER || undefined});
+        await desktop(browser);
+        await mobile(browser);
+    } finally {
+        await browser?.close();
+        server.close();
+    }
+})().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+});
