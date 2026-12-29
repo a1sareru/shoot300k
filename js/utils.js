@@ -165,8 +165,8 @@ function formatCardCaption(card, id) {
     const name = fromNamaeGetName(actor) || actor || "";
     const series = card.permanent ? "kojo" : card.series.replace(/^(adult_)?kojo$/, "");
     const banner = formatBannerText(series, id > 336 ? id + 19 : id) ||
-        '<br><span class="card-banner card-banner-special" data-i18n="card.banner.not-kojo">' +
-        getI18n("card.banner.not-kojo") + "</span>";
+        '<br><span class="card-banner card-banner-special"><i class="oma oma-red-question-mark"></i> ' +
+        '<span data-i18n="card.banner.not-kojo">' + getI18n("card.banner.not-kojo") + "</span></span>";
     return '<a href="https://wiki.biligame.com/mahoyaku/Card_' + id +
         '" target="_blank" rel="noopener noreferrer"><strong class="card-title">' +
         escapeHTML(title) + "</strong></a><br>" + escapeHTML(name) + " | " + id + banner;

@@ -1,14 +1,4 @@
 [hidden] { display: none !important; }
-#toggle-theme, .lang-text {
-    background: transparent;
-    margin: 0;
-    border-radius: 0;
-    line-height: inherit;
-    font-size: inherit;
-}
-#toggle-theme { font-size: 14px; }
-.lang-text { color: #333; font-size: 17px; border-radius: 4px; }
-.lang-text:hover { background: #ffdcba; }
 .bottom-bar p { margin: 0; }
 .calculator {
     margin-inline: 16px;
@@ -61,14 +51,14 @@
 .calculator [aria-invalid=true] { border-color: var(--color-red) !important; }
 .calculator fieldset { min-width: 0; border: 0; }
 .calculator legend, .pair-limit span { font-weight: 600; margin: 0 0 6px; }
-.calculator label, .segments, .color-options, .skill-actions, .controls-row,
+.calculator label, .color-options, .skill-actions, .controls-row,
 .pagination, .result-group header, .team-tags, .candidate-label {
     display: flex;
     align-items: center;
     gap: 8px;
 }
 .calculator label { cursor: pointer; }
-.controls-row, .segments, .color-options, .skill-actions, .result-group header {
+.controls-row, .color-options, .skill-actions, .result-group header {
     flex-wrap: wrap;
 }
 .controls-row { justify-content: space-between; gap: 10px 20px; }
@@ -86,8 +76,8 @@
 .calculator button:hover { box-shadow: none; transform: none; background: var(--accent-tint); }
 .calculator button:disabled { opacity: .48; cursor: default; }
 .filter-panel {
-    margin: 16px 0;
-    padding: 16px 18px;
+    margin: 12px 0;
+    padding: 12px 14px;
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--card-bg);
@@ -98,32 +88,28 @@
 .color-3 { --swatch: #87cfab; }
 .color-4 { --swatch: #91c7f1; }
 .color-5 { --swatch: #c9aafa; }
-.swatch, .segments label {
-    background: var(--container-bg);
-    border: 1px solid var(--line);
+.swatch {
+    border: 1px solid #28263329;
     border-radius: 7px;
     padding: 6px 10px;
     min-height: 37px;
     font-size: 14px;
-}
-.swatch {
     background: var(--swatch);
     color: #26242e;
-    border-color: #28263329;
 }
-.swatch:has(:checked), .segments label:has(:checked) {
+.swatch:has(:checked) {
     border-color: var(--accent);
     box-shadow: 0 0 0 1px var(--accent);
 }
-.segments label:has(:checked) { background: var(--accent-tint); color: var(--accent); }
-.pair-limit { align-items: flex-start !important; flex-direction: column; gap: 0 !important; }
+.segments label:has(:checked), .skill-options label:has(:checked) { color: var(--accent); }
+.calculator .pair-limit { align-items: flex-start; flex-direction: column; gap: 0; }
 .calculator .hint, .load-state, .result-guide, .calculator .plain-text {
     color: var(--muted);
     font-size: 13px;
 }
 .calculator .hint { margin: 8px 0 0; }
 .calculator .plain-container { margin-bottom: 14px; }
-.skill-mode { margin-top: 16px; padding-top: 0; }
+.skill-mode { margin-top: 10px; padding-top: 0; }
 .skill-mode legend { width: 100%; }
 .calculator .open-guide {
     display: inline-flex;
@@ -217,7 +203,8 @@ html:has(#skill-guide[open]) { overflow: hidden; }
 }
 .guide-groups [open] summary::after { transform: rotate(225deg); margin-bottom: -4px; }
 .guide-groups dl { margin: 0 4px 14px 42px; }
-.guide-groups dd { margin: 1px 0 8px; }
+.guide-groups dt { display: flex; align-items: center; gap: 5px; }
+.guide-groups dd { margin: 1px 0 8px 27px; }
 @media (max-width: 420px) {
     .calculator .open-guide { margin-left: 0; padding-inline: 5px; font-size: 12px; }
     .guide-body { padding: 12px 14px; }
@@ -226,46 +213,39 @@ html:has(#skill-guide[open]) { overflow: hidden; }
 @media (max-width: 370px) {
     .calculator .open-guide span:last-child { display: none; }
 }
-.skill-actions { margin: 12px 0; }
-.skill-actions .reset-skills { margin-left: auto; }
-.skill-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
-    gap: 7px;
-    align-items: start;
-}
-.skill-field {
-    position: relative;
-    background: var(--container-bg);
-    border: 1px solid var(--line);
+.segments, .skill-options {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
     font-size: 14px;
-    border-radius: 8px;
-    padding: 7px 40px 7px 9px;
 }
-.skill-line { display: flex; align-items: center; min-height: 32px; gap: 8px; }
-.skill-line label { flex: 1; }
-.skill-field:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
-.calculator .skill-field input[type=text] {
-    width: 2.7em;
-    margin-left: auto;
-    padding: 4px 0;
+.segments label, .skill-options label {
+    display: inline-flex;
+    gap: 4px;
+    min-height: 28px;
+    max-width: 100%;
+    line-height: 1.35;
+}
+.skill-actions { gap: 5px; }
+.calculator .skill-actions button {
+    min-height: 28px;
+    padding: 3px 7px;
+    font-size: 13px;
+}
+.skill-options {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--line);
+}
+.skill-options img, .guide-groups dt img { flex: none; object-fit: contain; }
+.skill-options span { overflow-wrap: anywhere; }
+.calculator .skill-options input[type=text] {
+    width: 2em;
+    padding: 1px 0;
+    border-radius: 4px;
     flex: none;
 }
-.skill-field summary {
-    cursor: pointer;
-    list-style: none;
-    position: absolute;
-    top: 10px;
-    right: 8px;
-    width: 25px;
-    line-height: 25px;
-    text-align: center;
-    background: var(--accent-tint);
-    color: var(--accent);
-    border-radius: 100%;
-    font-weight: bold;
-}
-.skill-field details[open] { padding: 7px 0 3px; color: var(--muted); font-size: 13px; }
 .action-row { justify-content: flex-start; }
 .calculator .submit-btn {
     color: var(--container-bg);
@@ -277,7 +257,7 @@ html:has(#skill-guide[open]) { overflow: hidden; }
 .calculator .submit-btn:hover { background: var(--accent); filter: brightness(1.14); }
 .calculator .error-text, .unverified { color: var(--color-red); }
 .calculator .load-state, .result-guide p { margin: 0; }
-.result-guide { margin: 14px 0 22px; }
+.result-guide { margin: 0 0 10px; }
 .result-heading {
     scroll-margin-top: 96px;
     padding: 10px 0;
@@ -364,7 +344,6 @@ html:has(#skill-guide[open]) { overflow: hidden; }
         width: auto;
         display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px 0; }
     .navbar .nav-item { width: 100%; padding: 6px 1px; font-size: 12px; line-height: 1.4; text-align: center; }
-    #lang-switcher { position: static; flex-direction: row; justify-content: center; margin-top: 8px; }
     body { padding: 10px; }
     .bottom-bar { position: static; height: auto; width: auto; margin: 0 -10px -10px; padding: 8px; }
     .container { margin: 6px 0 14px; padding: 12px; min-width: 0; }
@@ -377,10 +356,14 @@ html:has(#skill-guide[open]) { overflow: hidden; }
     .result-group .swatch { padding: 2px 5px; }
     .team-card { padding: 7px 5px; }
     .teams .result-group { padding: 7px; }
-    .skill-actions .reset-skills { margin-left: 0; }
-    .segments, .color-options { gap: 6px; }
-    .swatch, .segments label { padding: 6px 8px; gap: 5px; font-size: 13px; }
-    .skill-field summary { width: 30px; line-height: 30px; top: 8px; right: 5px; }
+    .calculator .pair-limit { flex-direction: row; gap: 8px; align-items: center; }
+    .pair-limit span { margin: 0; }
+    .calculator .pair-limit input[type=text] { font-size: 16px; padding: 3px 4px; width: 5.5em; }
+    .color-options { gap: 4px; }
+    .color-options .swatch { padding: 4px; gap: 3px; font-size: 13px; }
+    .segments, .skill-options { gap: 3px 12px; font-size: 13px; }
+    .segments label, .skill-options label, .calculator .skill-actions button { min-height: 32px; }
+    .calculator .skill-options input[type=text] { font-size: 16px; min-height: 30px; }
     .calculator .plain-container { flex-direction: row; gap: 12px; }
     .calculator .plain-image img { max-width: 55px; }
 }

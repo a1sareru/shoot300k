@@ -3,6 +3,13 @@
 const skillKeys = Object.keys(Solver.presets[0]);
 const guide = document.getElementById("skill-guide");
 
+// Widget:S3k-v2 uses the white variant in controls. Results use the card's own icon.
+const coloredSkills = new Set(["属性-1", "属性-3", "特性-1", "交流效果-1", "交流效果-2"]);
+function skillPreview(key) {
+    const icon = key.startsWith("事件发生率-") ? "事件发生率" : coloredSkills.has(key) ? key + "-白" : key;
+    return `<img loading="lazy" width="22" height="22" src="public/images/skills/${icon}.png" alt="">`;
+}
+
 // The calculator and prophecy use the same glossary, labels and skill order.
 function setupSkillGuide() {
     const icons = {
@@ -21,8 +28,8 @@ function setupSkillGuide() {
                 <span class="guide-count">${keys.length}</span>
             </summary>
             <dl>${keys.map(key => `
-                <dt data-i18n="skill.name.${key}"></dt>
-                <dd data-i18n="skill.help.${key}"></dd>`).join("")}</dl>`;
+                <dt>${skillPreview(key)}<span data-i18n="skill.name.${key}"></span></dt>
+                <dd id="help-${key}" data-i18n="skill.help.${key}"></dd>`).join("")}</dl>`;
         guide.querySelector(".guide-groups").append(group);
         group.addEventListener("toggle", () => {
             if (group.open && guide.open) group.scrollIntoView({block: "nearest"});
@@ -66,20 +73,13 @@ function setupCalculator(tab, prophecy) {
     results.dataset.i18n = prophecy ? "prophcy-results-original-text" : "calc-results-original-text";
     submit.id = prophecy ? "submit-prophecy-calc" : "submit-calc";
     submit.dataset.i18n = prophecy ? "btn.prophecy" : "btn.calc";
-    find(".missing-note").dataset.i18n = prophecy ? "prophecy-desc-line2" : "calc-desc-line2";
+    find(".missing-note").dataset.i18n = prophecy ? "calc-prophecy-line2" : "calc-desc-line2";
     if (prophecy) find(".only-owned").remove();
     else {
         fields.owned.checked = localStorage.getItem("calcOnlyOwnedAll") === "true";
         fields.owned.onchange = () => localStorage.setItem("calcOnlyOwnedAll", fields.owned.checked);
     }
     input.oninput = () => localStorage.setItem(storage, input.value.trim());
-    find(".use-selection").onclick = () => {
-        const value = document.getElementById("selected-ids").value.trim();
-        if (!value) return showError("alert.no-selection");
-        if (!parseOwned(value)) return showError("calc.error.invalid-input");
-        input.value = value;
-        input.dispatchEvent(new Event("input", {bubbles: true}));
-    };
 
     find(".color-options").innerHTML = colorKeys.map((key, i) => `
         <label class="swatch color-${i + 1}">
@@ -93,30 +93,28 @@ function setupCalculator(tab, prophecy) {
         find(".color-error").hidden = !tooMany;
     };
 
-    find(".skill-grid").innerHTML = skillKeys.map((key, i) => `
-        <div class="skill-field">
-            <div class="skill-line">
-                <input type="checkbox" name="selected" id="${tab.id}-selected-${i}" value="${key}" class="simple">
-                <label data-i18n="skill.name.${key}"></label>
-                <input type="text" name="weight" id="${tab.id}-weight-${i}" inputmode="numeric" class="weighted"
-                    data-key="${key}" data-label="skill.name.${key}" value="${Solver.presets[0][key]}">
-            </div>
-            <details><summary data-label="ui.details" aria-describedby="${tab.id}-help-${i}">?</summary>
-                <span id="${tab.id}-help-${i}" data-i18n="skill.help.${key}"></span>
-            </details>
-        </div>`).join("");
+    const skillOptions = find(".skill-options");
+    skillOptions.innerHTML = skillKeys.map(key => {
+        const name = `${skillPreview(key)}<span data-i18n="skill.name.${key}"></span>`;
+        return `
+            <label class="simple">
+                <input type="checkbox" name="selected" value="${key}" aria-describedby="help-${key}">
+                ${name}
+            </label>
+            <label class="weighted">
+                ${name}
+                <input type="text" name="weight" inputmode="numeric" aria-describedby="help-${key}"
+                    data-key="${key}" value="${Solver.presets[0][key]}">
+            </label>`;
+    }).join("");
     const weights = Array.from(fields.weight);
     function setMode() {
         const mode = fields.mode.value;
-        help.hidden = mode === "none";
-        find(".skill-settings").hidden = mode === "none";
+        help.hidden = skillOptions.hidden = find(".skill-actions").hidden = mode === "none";
         for (const el of form.querySelectorAll(".simple, .weighted")) {
             el.hidden = !el.classList.contains(mode);
-            if (el.matches("input")) el.disabled = el.hidden;
-        }
-        for (const label of form.querySelectorAll(".skill-field label")) {
-            const active = label.parentElement.querySelector("input:enabled");
-            if (active) label.htmlFor = active.id;
+            const control = el.querySelector("input");
+            if (control) control.disabled = el.hidden;
         }
     }
     for (const radio of fields.mode) radio.onchange = setMode;
@@ -224,6 +222,10 @@ function setupCalculator(tab, prophecy) {
     retry.onclick = () => retrySubmit ? form.requestSubmit() : load();
     tab.addEventListener("preload", () => { if (!state && !loading.textContent) load(); });
     document.addEventListener("languagechange", () => {
+        for (const label of skillOptions.querySelectorAll("label")) {
+            const description = label.querySelector("input").getAttribute("aria-describedby");
+            label.title = document.getElementById(description).textContent;
+        }
         if (state) renderPage(tab, state, goToPage);
     });
     results.addEventListener("error", event => {

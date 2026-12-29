@@ -70,8 +70,9 @@ def skill_icon_name(key: str, attribute: str) -> str | None:
 
 
 def icon_names(index: dict) -> set[str]:
-    """Only fetch skill icons referenced by cards, plus the five attributes."""
+    """Include the filter previews even when no current card uses that variant."""
     icons = {f"Card_{color}.png" for color in ATTRIBUTES}
+    icons.update(skill_icon_name(key, "白") for key in _EFFECTS)
     icons.update(skill["icon"] for card in index.values() for skill in card["skills"] if skill["icon"])
     return icons
 

@@ -51,14 +51,35 @@ async function loadLanguage(lang) {
         const active = el.dataset.lang === lang;
         el.classList.toggle("active", active);
         el.setAttribute("aria-pressed", String(active));
+        if (active) document.querySelector("#lang-switcher summary").textContent = el.querySelector("span").textContent;
     }
     translatePage();
+    for (const control of document.querySelectorAll("#view-options [data-label]")) {
+        control.title = getI18n(control.dataset.label);
+    }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
     const lang = languageCode(localStorage.getItem("lang")) || languageCode(navigator.language) || "zh";
-    for (const el of document.querySelectorAll(".lang-text")) {
-        el.addEventListener("click", () => loadLanguage(el.dataset.lang));
+    const picker = document.getElementById("lang-switcher");
+    const toggle = picker.querySelector("summary");
+    function closePicker() {
+        picker.open = false;
+        toggle.focus({preventScroll: true});
+    }
+    picker.addEventListener("click", event => {
+        const button = event.target.closest("[data-lang]");
+        if (!button) return;
+        closePicker();
+        loadLanguage(button.dataset.lang);
+    });
+    document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && picker.open) closePicker();
+    });
+    for (const type of ["pointerdown", "focusin"]) {
+        document.addEventListener(type, event => {
+            if (picker.open && !picker.contains(event.target)) picker.open = false;
+        });
     }
     loadLanguage(lang);
 });

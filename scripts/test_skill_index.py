@@ -33,9 +33,15 @@ class SkillIndexTests(unittest.TestCase):
             self.assertEqual(first["effect"], {"kind": "属性-3", "value": value, "target": "白"})
             self.assertNotIn("unverified", first)
             self.assertEqual(second["effect"], {"kind": "成功率-1", "chance": 8})
-        self.assertEqual(icon_names(index), {
+
+    def test_previews_do_not_depend_on_current_cards(self):
+        self.assertEqual(icon_names({}), {
             "Card_白.png", "Card_红.png", "Card_绿.png", "Card_蓝.png", "Card_紫.png",
-            "属性-3-白.png", "成功率-1.png",
+            "体力-1.png", "体力-2.png", "体力-4.png",
+            "属性-1-白.png", "属性-2.png", "属性-3-白.png",
+            "特性-1-白.png", "特性-2.png", "特性-3.png", "特性-4.png",
+            "休息-1.png", "交流效果-1-白.png", "交流效果-2-白.png", "交流效果-3.png",
+            "事件发生率.png", "成功率-1.png", "成功率-2.png",
         })
 
     def test_effect_parameters(self):

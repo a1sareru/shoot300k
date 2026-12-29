@@ -34,7 +34,7 @@ test("all four locales have the same keys and interpolation parameters", () => {
 });
 
 test("HTML labels and calculator messages have translations", () => {
-    const keys = new Set(["prophecy-desc-line2", "info.repo-last-failure", "info.data-last-fail",
+    const keys = new Set(["calc-prophecy-line2", "info.repo-last-failure", "info.data-last-fail",
         "calc-desc-line2", "prophcy-results-original-text", "calc-results-original-text",
         "skill.unknown", "skill.unverified"]);
     for (const match of read("index.html").matchAll(/data-(?:i18n|label)=["']([^"']+)["']/g)) {

@@ -80,7 +80,18 @@ async function session(browser, mobile) {
     const count = name => requests.filter(p => p === name).length;
     const click = selector => find(selector).click();
     const tab = id => click(`.nav-item[data-target="${id}"]`);
-    const ready = lang => find(`.lang-text.active[data-lang="${lang}"]`).waitFor();
+    const ready = lang => find(`.lang-text.active[data-lang="${lang}"]`).waitFor({state: "attached"});
+    const language = async lang => {
+        await click("#lang-switcher summary");
+        const menu = await find(".language-list").boundingBox();
+        const nav = await find(".navbar").boundingBox();
+        assert.ok(menu.y >= nav.y + nav.height, "language choices must clear the navigation");
+        const button = find(`.lang-text[data-lang="${lang}"]`);
+        await button.click();
+        await ready(lang);
+        assert.ok(await button.isHidden());
+        assert.equal(await find("#lang-switcher summary").textContent(), await button.locator("span").textContent());
+    };
     const width = async label => assert.ok(await page.evaluate(() =>
         document.documentElement.scrollWidth <= innerWidth + 1), label + " overflows viewport");
     const done = async () => {
@@ -91,14 +102,37 @@ async function session(browser, mobile) {
     await ready(mobile ? "en" : "kr");
     await find("#repo-last-updated").filter({hasText: "2026-12-29"}).waitFor();
     assert.deepEqual(requests.filter(name => name.startsWith("/solutions/")), []);
-    return {page, find, count, click, tab, ready, width, done, fail, pause};
+    return {page, find, count, click, tab, ready, language, width, done, fail, pause};
 }
 
 async function skillHelp(browser, mobile) {
-    const {page, find, click, tab, ready, width, done} = await session(browser, mobile);
+    const {page, find, click, tab, language, width, done} = await session(browser, mobile);
     const guide = find("#skill-guide");
     const names = Object.keys(require("../js/solver.js").presets[0]);
     const categories = new Set(names.map(key => key.split("-")[0]));
+    const previews = new Map();
+    for (const {skills} of Object.values(cards)) {
+        for (const {key, icon} of skills) {
+            if (icon && (!previews.has(key) || icon.endsWith("-白.png"))) previews.set(key, icon);
+        }
+    }
+    const icons = names.map(key => previews.get(key));
+    const checkIcons = async images => {
+        assert.deepEqual(await images.evaluateAll(async imgs => {
+            await Promise.all(imgs.map(img => img.decode()));
+            return imgs.map(img => decodeURIComponent(img.src.split("/").pop()));
+        }), icons);
+    };
+    await click("#lang-switcher summary");
+    await page.keyboard.press("Escape");
+    assert.ok(await find(".language-list").isHidden());
+    await click("#lang-switcher summary");
+    const theme = await find("html").getAttribute("data-theme");
+    await click("#toggle-theme");
+    assert.ok(await find(".language-list").isHidden());
+    assert.notEqual(await find("html").getAttribute("data-theme"), theme);
+    await click("#toggle-theme");
+    assert.equal(await find("html").getAttribute("data-theme"), theme);
     for (const id of ["calc", "prophecy"]) {
         await tab(id);
         const trigger = find(`#${id} .open-guide`);
@@ -108,17 +142,34 @@ async function skillHelp(browser, mobile) {
         await inventory.fill(corrections);
         await mode("simple");
         const selectedSkill = find(`#${id} [name=selected][value="属性-3"]`);
-        await selectedSkill.check();
+        const options = find(`#${id} .skill-options`);
+        await checkIcons(options.locator("label:visible img"));
+        assert.ok(await options.evaluate(el => {
+            const widths = [...el.querySelectorAll("label:not([hidden])")].map(label => label.offsetWidth);
+            return new Set(widths).size > 1 && el.scrollWidth <= el.clientWidth + 1;
+        }), "skill labels should wrap at their natural widths");
+        await options.locator('label:has([value="属性-3"]) img').click();
+        assert.ok(await selectedSkill.isChecked());
         for (const lang of ["zh", "ja", "en", "kr"]) {
-            await click(`[data-lang="${lang}"]`);
-            await ready(lang);
+            await language(lang);
             const dict = require(path.join(root, "lang", lang + ".json"));
+            assert.ok(await find(`#${id} [data-i18n="calc-desc-line1"]`).isVisible());
+            assert.ok(await find(`#${id} .missing-note .highlight-border-${id}`).isVisible());
+            assert.ok(await find(`#${id} [data-i18n="calc-desc-line3"] .oma-warning`).isVisible());
+            assert.ok(await find("#topPage [data-i18n='top.card-annotation-note'] li").count() >= 4);
+            assert.ok(await find("#card-manager-description details li").count() >= 3);
+            assert.ok(await find("#about [data-i18n='disclaimer.text'] p").count() >= 2);
+            assert.deepEqual(await options.locator("label:visible span").allTextContents(),
+                names.map(key => dict["skill.name." + key]));
+            assert.equal(await options.locator("label:visible").first().getAttribute("title"), dict["skill.help." + names[0]]);
             await trigger.click();
             await guide.waitFor();
             assert.ok(await guide.evaluate(el => el.matches(":modal")));
             assert.equal(await guide.locator("header strong").textContent(), dict["guide.title"]);
             assert.equal(await guide.locator(".guide-intro:visible strong").textContent(), dict["ui.simple"]);
             assert.equal(await guide.locator("details").count(), categories.size);
+            assert.deepEqual(await guide.locator("dt img").evaluateAll(imgs =>
+                imgs.map(img => decodeURIComponent(img.src.split("/").pop()))), icons);
             assert.deepEqual(await guide.locator("dt").allTextContents(),
                 names.map(key => dict["skill.name." + key]));
             assert.deepEqual(await guide.locator("dd").allTextContents(),
@@ -141,7 +192,11 @@ async function skillHelp(browser, mobile) {
             await width("help " + lang);
         }
         await mode("weighted");
+        await checkIcons(options.locator("label:visible img"));
+        assert.ok(await selectedSkill.isDisabled());
         const weight = find(`#${id} [name=weight]`).first();
+        await options.locator("label:visible img").first().click();
+        assert.ok(await weight.evaluate(el => el === document.activeElement));
         await weight.fill("2");
         await trigger.click();
         assert.ok(await guide.locator('[data-mode="weighted"]').isVisible());
@@ -159,7 +214,7 @@ async function skillHelp(browser, mobile) {
 }
 
 async function desktop(browser) {
-    const {page, find, count, click, tab, ready, width, done, pause} = await session(browser, false);
+    const {page, find, count, click, tab, ready, language, width, done, pause} = await session(browser, false);
     assert.equal(await find("html").getAttribute("lang"), "ko");
     await tab("selectCards");
     const picker = find("#selected-ids");
@@ -197,8 +252,10 @@ async function desktop(browser) {
     } finally {
         release();
     }
-    await click("#calc .use-selection");
+    assert.equal(await find(".use-selection").count(), 0);
     const inventory = find("#card-input");
+    assert.equal(await inventory.inputValue(), "");
+    await inventory.fill(await picker.inputValue());
     const results = find("#calc .result-group");
     const submit = () => click("#submit-calc");
     assert.equal(await inventory.inputValue(), selected);
@@ -230,8 +287,7 @@ async function desktop(browser) {
     assert.ok(await skill.isHidden());
     await click('#calc [name="skills"]');
     for (const lang of ["zh", "ja", "en", "kr"]) {
-        await click(`.lang-text[data-lang="${lang}"]`);
-        await ready(lang);
+        await language(lang);
         const dict = require(path.join(root, "lang", lang + ".json"));
         assert.equal(await inventory.inputValue(), skillCase);
         // Teams use content-visibility:auto. Off-screen innerText can be empty.
@@ -294,8 +350,9 @@ async function desktop(browser) {
     assert.equal(await results.count(), 0);
 
     await tab("prophecy");
-    await click("#prophecy .use-selection");
     const prophecy = find("#prophecy-card-input");
+    assert.equal(await prophecy.inputValue(), "");
+    await prophecy.fill(await picker.inputValue());
     assert.equal(await prophecy.inputValue(), selected);
     for (const [ids, missing] of [["71,565,825", 2], ["71,565", 3]]) {
         await prophecy.fill(ids);
