@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   build-and-deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -28,65 +29,61 @@ jobs:
         with:
           python-version: "3.10"
 
+      - name: Set Up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
       - name: Install Dependencies
+        run: python -m pip install -r scripts/requirements.txt
+
+      - name: Test and Validate Local Data
         run: |
-          if [ -f scripts/requirements.txt ]; then pip install -r scripts/requirements.txt; fi
+          python -B -m unittest discover -s scripts -p 'test_*.py'
+          python -B scripts/maintain.py --check
 
       - name: Run Calculation Script
         run: |
-          python scripts/calc.py \
+          python -B scripts/calc.py \
             -c public/data/character_card.csv \
             -b public/data/card_give_characteristic.csv \
             -g public/data/card_give_characteristic_grow_list.csv \
             -t public/data/characteristics_normal.csv \
-            -o output/
+            -o solutions/
 
-      - name: Generate Last Update Information
-        id: last_update
+      - name: Test Frontend
+        run: node --test tests/*.test.cjs
+
+      - name: Stage Pages Files
         run: |
-          FILE_PATH="public/data/card_give_characteristic.csv"
-          # Get the last commit date for the file
-          last_modified=$(git log -1 --format="%at" -- "$FILE_PATH" | xargs -I{} date -d @{} +"%Y-%m-%d")
-          echo "Last modified date of $FILE_PATH: $last_modified"
-          echo "$last_modified" > data-last-update
-          
-          # repo-last-update is today's date
-          current_date=$(date +"%Y-%m-%d")
-          echo "$current_date" > repo-last-update
-          
-          # Move outputs to solutions folder
-          rm -rf solutions/
-          mv output/ solutions/
+          mkdir _site
+          cp -R index.html site.webmanifest css js lang static public solutions _site/
+          # Includes card_index.json, permanent.txt and all card and trait tables.
+          modified=$(git log -1 --format=%ct -- public/data/)
+          date -u -d "@$modified" +%F > _site/data-last-update
+          date -u +%F > _site/repo-last-update
 
       - name: Sync to Artifacts Branch
         run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          
-          # Use a temporary worktree to push to artifacts branch
-          git fetch origin artifacts || true
-          if git rev-parse --verify origin/artifacts >/dev/null 2>&1; then
-            git worktree add ./artifacts-tmp origin/artifacts
-            rm -rf ./artifacts-tmp/solutions/ ./artifacts-tmp/data-last-update ./artifacts-tmp/repo-last-update
-            cp -r solutions/ ./artifacts-tmp/
-            cp data-last-update ./artifacts-tmp/
-            cp repo-last-update ./artifacts-tmp/
-            cd artifacts-tmp
-            git add .
-            git commit -m "Update artifacts: $(date)" || echo "No changes to commit"
-            git push origin HEAD:artifacts
-            cd ..
-            git worktree remove artifacts-tmp
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Full checkout includes all remote branches. Keep the Pages build
+          # in the original checkout even when initializing a new artifacts ref.
+          if git show-ref --quiet --verify refs/remotes/origin/artifacts; then
+            git worktree add --detach artifacts-tmp origin/artifacts
           else
-            # Branch doesn't exist, create it
-            git checkout --orphan artifacts
-            git rm -rf .
-            cp -r solutions/ data-last-update repo-last-update ./
-            git add solutions/ data-last-update repo-last-update
-            git commit -m "Initialize artifacts branch"
-            git push origin artifacts
-            git checkout main
+            git worktree add --detach artifacts-tmp HEAD
+            git -C artifacts-tmp switch --orphan artifacts
           fi
+          git -C artifacts-tmp rm -r --ignore-unmatch solutions data-last-update repo-last-update
+          cp -R _site/solutions _site/data-last-update _site/repo-last-update artifacts-tmp/
+          git -C artifacts-tmp add -f solutions data-last-update repo-last-update
+          if ! git -C artifacts-tmp diff --cached --quiet; then
+            git -C artifacts-tmp commit -m "Update solution artifacts"
+            git -C artifacts-tmp push origin HEAD:refs/heads/artifacts
+          fi
+          git worktree remove artifacts-tmp
 
       - name: Setup Pages
         uses: actions/configure-pages@v6
@@ -94,7 +91,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v5
         with:
-          path: "."
+          path: "_site"
 
       - name: Deploy to GitHub Pages
         id: deployment

@@ -1,8 +1,15 @@
+"""Build the Pages solution table and its compact BWiki counterpart."""
+
 import argparse
-from itertools import combinations, permutations, product
-import pandas as pd
-import os
+import csv
 import json
+import time
+from collections import defaultdict
+from itertools import combinations, product
+from pathlib import Path
+
+COLORS = range(1, 6)
+CHUNK_SIZE = 15_000
 
 
 def get_two_bit_numbers():
@@ -120,18 +127,15 @@ def find_solutions_2_2(A, B):
         (0, 3, 1, 2, 2, 1, 3, 0),
     ]
 
-    solutions = []
     for a in set_A:
         for b in set_B:
             for idx in permutations_idx:
-                solutions.append([
+                yield (
                     (a[idx[0]], b[idx[1]]),
                     (a[idx[2]], b[idx[3]]),
                     (a[idx[4]], b[idx[5]]),
                     (a[idx[6]], b[idx[7]])
-                ])
-
-    return solutions
+                )
 
 
 def find_solutions_3_1(A1, A2):
@@ -148,319 +152,174 @@ def find_solutions_3_1(A1, A2):
         (1, 2, 2, 1, 3, 0),
     ]
 
-    solutions = []
     for a in set_A:
         for b in set_B:
             card_fixed = (a[0], b[3])
             for idx in permutations_idx:
-                solutions.append([
+                yield (
                     card_fixed,
                     (a[idx[0]], b[idx[1]]),
                     (a[idx[2]], b[idx[3]]),
                     (a[idx[4]], b[idx[5]])
-                ])
-    return solutions
+                )
 
 
-# Generate all possible binary codes (low 7 bits)
-def generate_tag_codes():
-    codes = set()
-
-    # case: 1 tag
-    for i in range(7):
-        codes.add(1 << i)
-
-    # case: 2 tags
-    for i, j in combinations(range(7), 2):
-        codes.add((1 << i) | (1 << j))
-
-    return sorted(codes)
-
-
-# Get color and code of a given tag
-def get_tag_color_and_code(tag, all_tags):
-    color = next(
-        (i + 1 for i, tags in enumerate(all_tags) if tag in tags), None)
-    index = all_tags[color - 1].index(tag)
-    return color, 1 << index
+def read_rows(path, *required):
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        rows = csv.DictReader(f)
+        missing = set(required) - set(rows.fieldnames or ())
+        if missing:
+            raise ValueError(f"{path}: missing columns {sorted(missing)}")
+        if len(rows.fieldnames) != len(set(rows.fieldnames)):
+            raise ValueError(f"{path}: duplicate column")
+        for row in rows:
+            if None in row:
+                raise ValueError(f"{path}:{rows.line_num}: extra field")
+            if any(not (row[key] or "").strip() for key in required):
+                raise ValueError(f"{path}:{rows.line_num}: empty required field")
+            yield row
 
 
-def get_quads_from_solutions(
-        solutions,
-        cards_encoded_a,
-        cards_encoded_b,
-):
-    flag_next = False
-    quad_list = []
-    for s in solutions:
-        # add a 4-array to store the card id, each element is a list
-        tmp_quad = [[] for _ in range(4)]
-        for m in range(4):
-            intersection = set(cards_encoded_a[s[m][0]]) & set(
-                cards_encoded_b[s[m][1]])
-            if not intersection:
-                flag_next = True
-                break
-            else:
-                tmp_quad[m] = intersection
-
-        # if there is no card, skip this solution
-        if flag_next:
-            flag_next = False
+def read_inputs(cards_path, base_path, grow_path, tags_path):
+    # Keep tag IDs as text throughout. Event tags can also be unnumbered
+    # names, and a table containing only numeric IDs must match identically.
+    silver = {color: [] for color in COLORS}
+    tag_codes = {}
+    for row in read_rows(tags_path, "id", "color", "rarity"):
+        if int(row["rarity"]) != 3:
             continue
+        tag, color = row["id"].strip(), int(row["color"])
+        if color not in silver or tag in tag_codes:
+            raise ValueError(f"Invalid or duplicate silver tag {tag} in color {color}")
+        tag_codes[tag] = color, 1 << len(silver[color])
+        silver[color].append(tag)
+    if any(len(tags) != 7 for tags in silver.values()):
+        raise ValueError("Expected exactly 7 silver tags per color")
 
-        for quad in product(*tmp_quad):
-            quad_list.append(sorted(quad))
+    cards = {}
+    for row in read_rows(cards_path, "id", "rarity"):
+        card, rarity = int(row["id"]), int(row["rarity"])
+        if card in cards or card <= 0 or 337 <= card <= 355 or rarity not in (1, 2, 3, 4):
+            raise ValueError(f"Invalid or duplicate card {card} (rarity {rarity})")
+        cards[card] = rarity
+    # Cards 133 and 134 have only one regular silver tag each.
+    valid = {card for card in cards if cards[card] >= 3} - {133, 134}
+    cards_by_tag = {tag: set() for tag in tag_codes}
+    masks = defaultdict(dict)
+    for path in (base_path, grow_path):
+        present = set()
+        for row in read_rows(path, "card_id", "characteristic_id"):
+            card, tag = int(row["card_id"]), row["characteristic_id"].strip()
+            if card not in cards:
+                raise ValueError(f"{path}: unknown card {card}")
+            present.add(card)
+            if card in valid and tag in tag_codes:
+                cards_by_tag[tag].add(card)
+                color, bit = tag_codes[tag]
+                masks[card][color] = masks[card].get(color, 0) | bit
+        missing = valid - present
+        if missing:
+            raise ValueError(f"{path}: missing traits for cards {sorted(missing)[:10]}")
 
-    return quad_list
-
-
-# Process all possible tag combinations based on given information
-def process_tag_combinations(
-    color_a, color_b,
-    color_p_tags, color_q_tags,  # Note: p, q is possible to be the same
-    find_solution_func,
-    cards_encoded_a, cards_encoded_b,
-    tag_cards, quad_dict, card0_dict,
-    tags_len=7
-):
-    sorted_color_pair = sorted([color_a, color_b])
-    color_pair_as_key = f"{sorted_color_pair[0]},{sorted_color_pair[1]}"
-
-    for i in range(tags_len):
-        j_start = 0 if find_solution_func == find_solutions_2_2 else i + 1
-        for j in range(j_start, tags_len):
-            tagX, tagY = (1 << i), (1 << j)
-
-            # if there is no card with both tags, skip this tag pair
-            if not (set(tag_cards[str(color_p_tags[i])]) &
-                    set(tag_cards[str(color_q_tags[j])])):
-                continue
-
-            # find solutions
-            quad_list = get_quads_from_solutions(
-                find_solution_func(
-                    tagX, tagY),
-                cards_encoded_a,
-                cards_encoded_b
-            )
-
-            if not quad_list:
-                continue
-
-            # generate the key for the tag pair
-            tag_pair_as_key = f"{color_p_tags[i]},{color_q_tags[j]}"
-
-            # store the results in the corresponding json structure
-            quad_dict[color_pair_as_key][tag_pair_as_key] = quad_list
-            card0_dict[color_pair_as_key][tag_pair_as_key] = list(
-                set(tag_cards[str(color_p_tags[i])]) & set(
-                    tag_cards[str(color_q_tags[j])])
-            )
+    by_mask = {color: defaultdict(set) for color in COLORS}
+    for card in sorted(valid):
+        bits = masks[card]
+        counts = [mask.bit_count() for mask in bits.values()]
+        # The enumerator assumes a card can supply at most three tags across
+        # any two colors. Fail explicitly on a new unsupported distribution.
+        if sum(counts) < 2 or max(counts) > 2 or sum(sorted(counts)[-2:]) > 3:
+            raise ValueError(f"Missing or unsupported silver traits for card {card}")
+        for color, mask in bits.items():
+            by_mask[color][mask].add(card)
+    return silver, cards_by_tag, by_mask
 
 
-# Main function
-if __name__ == "__main__":
-    parser = argparse.ArgumentParser(
-        description="Yet another 300k deck enumerator. (not even a solver!)")
-    # Arguments related to the input files
-    parser.add_argument("-c", "--cards-lists", required=True,
-                        help="Path to character_card.csv")
-    parser.add_argument("-b", "--card-tags-base", required=True,
-                        help="Path to card_give_characteristic.csv")
-    parser.add_argument("-g", "--card-tags-grow", required=True,
-                        help="Path to card_give_characteristic_grow_list.csv")
-    parser.add_argument("-t", "--tags-all", required=True,
-                        help="Path to characteristics_normal.csv")
-    # Arguments related to the output files
-    parser.add_argument("-o", "--output-dir", required=True,
-                        help="Path to the output directory")
+def matching_quads(solutions, intersections):
+    for solution in solutions:
+        options = []
+        for masks in solution:
+            candidates = intersections.get(masks)
+            if not candidates:
+                break
+            options.append(candidates)
+        else:
+            for quad in product(*options):
+                yield sorted(quad)
 
+
+def mask_intersections(left, right):
+    return {(x, y): a & b for x, a in left.items() for y, b in right.items()}
+
+
+def enumerate_groups(silver, cards_by_tag, by_mask):
+    seen = set()
+    for a, b in combinations(COLORS, 2):
+        # All fifth-card tag pairs for these colors share these small lookups.
+        # Preserve operand order to keep legacy tie ordering in the artifacts.
+        forward = mask_intersections(by_mask[a], by_mask[b])
+        reverse = mask_intersections(by_mask[b], by_mask[a])
+        for p, q, lookup in ((a, b, forward), (a, a, forward), (b, b, reverse)):
+            find = find_solutions_2_2 if p != q else find_solutions_3_1
+            for i, tag_x in enumerate(silver[p]):
+                for j, tag_y in enumerate(silver[q]):
+                    if p == q and i >= j:
+                        continue
+                    fifths = cards_by_tag[tag_x] & cards_by_tag[tag_y]
+                    if not fifths:
+                        continue
+                    for quad in matching_quads(find(1 << i, 1 << j), lookup):
+                        choices = []
+                        for card in fifths:
+                            quint = tuple(sorted(quad + [card]))
+                            if quint not in seen:
+                                choices.append(card)
+                                seen.add(quint)
+                        if choices:
+                            yield {"q": quad, "a": choices, "c": f"{a},{b}", "t": f"{tag_x},{tag_y}"}
+
+
+def write_solutions(output_dir, groups, chunk_size=CHUNK_SIZE):
+    if not groups:
+        raise ValueError("No solutions found. Check the input data before publishing.")
+    output = Path(output_dir)
+    output.mkdir(parents=True, exist_ok=True)
+
+    def write(name, data):
+        with (output / name).open("w", encoding="utf-8") as f:
+            json.dump(data, f, separators=(",", ":"))
+
+    write("full_solution.json", dict(enumerate(groups)))
+    total = len(groups)
+    chunks = (total + chunk_size - 1) // chunk_size
+    for index, start in enumerate(range(0, total, chunk_size), 1):
+        # Keep global keys so the widget can merge chunks without collisions.
+        part = {
+            key: {field: group[field] for field in ("q", "a", "c")}
+            for key, group in enumerate(groups[start:start + chunk_size], start)
+        }
+        write(f"full_solution_bwiki_{index}.json", part)
+    write("solutions4bwiki_meta.json", {
+        "total_chunks": chunks,
+        "total_items": total,
+        "chunk_size": chunk_size,
+        "timestamp": int(time.time()),
+    })
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("-c", "--cards-lists", required=True, help="character_card.csv")
+    parser.add_argument("-b", "--card-tags-base", required=True, help="card_give_characteristic.csv")
+    parser.add_argument("-g", "--card-tags-grow", required=True, help="card_give_characteristic_grow_list.csv")
+    parser.add_argument("-t", "--tags-all", required=True, help="characteristics_normal.csv")
+    parser.add_argument("-o", "--output-dir", required=True, help="Output directory")
     args = parser.parse_args()
-
-    # Generate all 2-tuples as color pairs (sequence does not matter)
-    #
-    # color range: 1-5
-    # so there are 10 pairs
-    questions = tuple(combinations(range(1, 6), 2))
-
-    # Colors: 1-5
-    colors = tuple(range(1, 6))
-
-    # Length of single color's tag list
-    tags_len = 7
-
-    # Encoded tag info
-    tag_codes = generate_tag_codes()
-    cards_encoded = {i: {} for i in range(1, 6)}
-
-    # Generate all 2-lists as color pairs for 'i_1,i_1,i_2' cards (sequence matters)
-    #
-    # color range: 1-5
-    # so there are 20 pairs
-    color_comb = tuple(permutations(colors, 2))
-
-    # Load all silver tags
-    #
-    # silver tags are the tags with rarity=3,
-    # and should be divided by colors
-    df_tags_all = pd.read_csv(args.tags_all)
-    df_silver_tags = tuple(
-        df_tags_all[df_tags_all['rarity'] == 3].groupby('color'))
-    # silver_tags_int: color[i] -> (tag_id)
-    silver_tags_int = tuple([tuple(df['id']) for _, df in df_silver_tags])
-    silver_tags_str = tuple([tuple(map(str, df['id']))
-                             for _, df in df_silver_tags])
-
-    # Load all cards
-    #
-    # cards are the cards with rarity=4,3
-    df_cards = pd.read_csv(args.cards_lists)
-    df_cards = df_cards[df_cards['rarity'].isin([3, 4])]
-    # delete SR(133, 134), since each of them only provide 1 normal silver tag
-    df_cards = df_cards[~df_cards['id'].isin([133, 134])]
-    # get all valid cards (SSR, SR)
-    valid_cards = tuple(df_cards['id'].sort_values())
-
-    # Load card-tag mappings from base and grow lists
-    #
-    # Note: the characteristics should be filtered by "silver_tags"
-    #  - card_tags_base: card_id -> characteristic_id
-    #  - card_tags_grow: card_id -> characteristic_id
-    # Steps:
-    #  - remove unnecessary columns, then merge them into a single dictionary.
-    #  - filter the characteristics by "silver_tags".
-    # Other data structures:
-    #  - card_tags: card_id -> characteristic_id
-    #  - tag_cards: characteristic_id -> card_id
-    df_card_tags_base = pd.read_csv(args.card_tags_base)[['card_id', 'characteristic_id']]
-    df_card_tags_grow = pd.read_csv(args.card_tags_grow)[['card_id', 'characteristic_id']]
-    # merge the two dataframes to get all card-tag mappings
-    df_card_tags = pd.concat([df_card_tags_base, df_card_tags_grow])
-    # >filter: only keep records of valid cards
-    df_card_tags = df_card_tags[df_card_tags['card_id'].isin(valid_cards)]
-    # >filter: only keep records of silver tags
-    df_card_tags = df_card_tags[df_card_tags['characteristic_id'].isin(
-        [tag for tags in silver_tags_str for tag in tags])]
-    # card_tags: card_id -> [characteristic_id]
-    card_tags = df_card_tags['characteristic_id'].groupby(
-        df_card_tags['card_id']).apply(list).to_dict()
-    # tag_cards: characteristic_id -> [card_id]
-    tag_cards = df_card_tags['card_id'].groupby(
-        df_card_tags['characteristic_id']).apply(list).to_dict()
-
-    # Generate encoded card info with mapping: [color][code] -> [card_id]
-    for card in card_tags:
-        tags = card_tags[card]
-        temp_color_codes = {}
-        for tag in tags:
-            color, code = get_tag_color_and_code(tag, silver_tags_str)
-            if color not in temp_color_codes:
-                temp_color_codes[color] = 0
-            temp_color_codes[color] |= code
-        for color in temp_color_codes:
-            if temp_color_codes[color] not in cards_encoded[color]:
-                cards_encoded[color][temp_color_codes[color]] = []
-            cards_encoded[color][temp_color_codes[color]].append(card)
-
-    # Initialize the two json structures for the output
-    card0_dict = {}
-    quad_dict = {}
-
-    # Iterate over color pairs ([A])
-    for color_pair in questions:
-        color_1, color_2 = color_pair
-        color_pair_as_key = f"{color_1},{color_2}"
-        color_1_tags = silver_tags_int[color_1 - 1]
-        color_2_tags = silver_tags_int[color_2 - 1]
-
-        # Initialize the two json structures for the current color pair
-        card0_dict[color_pair_as_key] = {}
-        quad_dict[color_pair_as_key] = {}
-
-        # Iterate over all tag pairs for the selected color pair
-        # case: [A1, B1]
-        process_tag_combinations(
-            color_1, color_2, color_1_tags, color_2_tags,
-            find_solutions_2_2, cards_encoded[color_1], cards_encoded[color_2],
-            tag_cards, quad_dict, card0_dict
-        )
-        # case: [A1, A2]
-        process_tag_combinations(
-            color_1, color_2, color_1_tags, color_1_tags,
-            find_solutions_3_1, cards_encoded[color_1], cards_encoded[color_2],
-            tag_cards, quad_dict, card0_dict
-        )
-        # case: [B1, B2]
-        process_tag_combinations(
-            color_2, color_1, color_2_tags, color_2_tags,
-            find_solutions_3_1, cards_encoded[color_2], cards_encoded[color_1],
-            tag_cards, quad_dict, card0_dict
-        )
+    inputs = read_inputs(args.cards_lists, args.card_tags_base, args.card_tags_grow, args.tags_all)
+    groups = list(enumerate_groups(*inputs))
+    write_solutions(args.output_dir, groups)
+    print(f"Total solutions (quint): {sum(len(group['a']) for group in groups)}")
+    print(f"Total groups: {len(groups)}")
 
 
-    # Save the results to the output directory
-    cnt = 0
-    full_solution = {}
-    full_solution_bwiki = {}
-    quint_set = set()
-    for color_pair in questions:
-        color_1, color_2 = color_pair
-        color_pair_as_key = f"{color_1},{color_2}"
-        for tag_pair in quad_dict[color_pair_as_key]:
-            for quad in quad_dict[color_pair_as_key][tag_pair]:
-                tmp_card0_set = []
-                # remove the card0 from tmp_card0_set if sorted(quad+[card0]) is already in full_solution_set
-                for card0 in card0_dict[color_pair_as_key][tag_pair]:
-                    tmp_quint = tuple(sorted(quad+[card0]))
-                    if tmp_quint not in quint_set:
-                        tmp_card0_set.append(card0)
-                        quint_set.add(tmp_quint)
-                if len(tmp_card0_set) == 0:
-                    continue
-                current_solution = {
-                    "q": quad, # =quad, the four cards 
-                    "a": tmp_card0_set, # the possible card0s
-                    "c": color_pair_as_key # the color pair
-                }
-                full_solution_bwiki[cnt] = current_solution.copy()
-                current_solution['t'] = tag_pair; # the tag pair
-                full_solution[cnt] = current_solution
-                cnt += 1
-    print(f"Total solutions (quint): {len(quint_set)}")
-
-    os.makedirs(args.output_dir, exist_ok=True)
-    with open(f"{args.output_dir}/full_solution.json", "w") as f:
-        json.dump(full_solution, f, separators=(',', ':'))
-    # with open(f"{args.output_dir}/full_solution_bwiki.json", "w") as f:
-    #     json.dump(full_solution_bwiki, f)
-    # feat: save the full_solution_bwiki in chunks
-    CHUNK_SIZE = 15000
-    sorted_keys = sorted(full_solution_bwiki.keys()) # ensure consistent order
-    total_items = len(sorted_keys)
-    total_chunks = (total_items + CHUNK_SIZE - 1) // CHUNK_SIZE
-    
-    meta_info = {
-        "total_chunks": total_chunks,
-        "total_items": total_items,
-        "chunk_size": CHUNK_SIZE,
-        "timestamp": int(pd.Timestamp.now().timestamp())
-    }
-
-    # save each chunk
-    for i in range(total_chunks):
-        chunk_index = i + 1
-        start_idx = i * CHUNK_SIZE
-        end_idx = start_idx + CHUNK_SIZE
-        current_keys = sorted_keys[start_idx:end_idx]
-        
-        chunk_data = {k: full_solution_bwiki[k] for k in current_keys}
-        
-        filename = f"full_solution_bwiki_{chunk_index}.json"
-        with open(f"{args.output_dir}/{filename}", "w") as f:
-            json.dump(chunk_data, f, separators=(',', ':'))
-        print(f"Saved chunk {chunk_index}/{total_chunks}: {filename} ({len(chunk_data)} items)")
-
-    # save the meta info
-    with open(f"{args.output_dir}/solutions4bwiki_meta.json", "w") as f:
-        json.dump(meta_info, f, separators=(',', ':'))
+if __name__ == "__main__":
+    main()
