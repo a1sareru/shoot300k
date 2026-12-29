@@ -179,6 +179,9 @@ html:has(#skill-guide[open]) { overflow: hidden; }
 .guide-intro strong, .guide-groups dt { color: var(--accent); font-weight: 600; }
 .guide-intro p { margin: 4px 0 0; }
 .guide-note { font-size: 13px; color: var(--muted); }
+[data-i18n="guide.korean-notice"] { word-break: keep-all; }
+.calculator .guide-note { margin: 6px 0 0; }
+.guide-note a { color: var(--accent); text-decoration: underline; }
 .guide-groups details { border-top: 1px solid var(--line); }
 .guide-groups summary {
     display: flex;

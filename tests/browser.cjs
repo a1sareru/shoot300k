@@ -108,6 +108,15 @@ async function session(browser, mobile) {
 async function skillHelp(browser, mobile) {
     const {page, find, click, tab, language, width, done} = await session(browser, mobile);
     const guide = find("#skill-guide");
+    async function checkNotice(container, lang) {
+        const notice = container.locator('[data-i18n="guide.korean-notice"]');
+        assert.equal(await notice.isVisible(), lang === "kr");
+        if (lang === "kr") {
+            assert.match(await notice.textContent(), /기계 번역/);
+            const mail = await find('#about [data-i18n="contact-us"] a[href^="mailto:"]').getAttribute("href");
+            assert.equal(await notice.locator("a").getAttribute("href"), mail);
+        }
+    }
     const names = Object.keys(require("../js/solver.js").presets[0]);
     const categories = new Set(names.map(key => key.split("-")[0]));
     const previews = new Map();
@@ -153,6 +162,7 @@ async function skillHelp(browser, mobile) {
         for (const lang of ["zh", "ja", "en", "kr"]) {
             await language(lang);
             const dict = require(path.join(root, "lang", lang + ".json"));
+            await checkNotice(find("#" + id), lang);
             assert.ok(await find(`#${id} [data-i18n="calc-desc-line1"]`).isVisible());
             assert.ok(await find(`#${id} .missing-note .highlight-border-${id}`).isVisible());
             assert.ok(await find(`#${id} [data-i18n="calc-desc-line3"] .oma-warning`).isVisible());
@@ -164,6 +174,7 @@ async function skillHelp(browser, mobile) {
             assert.equal(await options.locator("label:visible").first().getAttribute("title"), dict["skill.help." + names[0]]);
             await trigger.click();
             await guide.waitFor();
+            await checkNotice(guide, lang);
             assert.ok(await guide.evaluate(el => el.matches(":modal")));
             assert.equal(await guide.locator("header strong").textContent(), dict["guide.title"]);
             assert.equal(await guide.locator(".guide-intro:visible strong").textContent(), dict["ui.simple"]);
@@ -199,6 +210,7 @@ async function skillHelp(browser, mobile) {
         assert.ok(await weight.evaluate(el => el === document.activeElement));
         await weight.fill("2");
         await trigger.click();
+        await checkNotice(guide, "kr");
         assert.ok(await guide.locator('[data-mode="weighted"]').isVisible());
         assert.ok(await guide.locator('[data-mode="simple"]').isHidden());
         assert.equal(await guide.locator("details[open]").count(), 0);
