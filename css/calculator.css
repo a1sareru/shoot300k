@@ -1,0 +1,282 @@
+[hidden] { display: none !important; }
+#toggle-theme, .lang-text {
+    background: transparent;
+    margin: 0;
+    border-radius: 0;
+    line-height: inherit;
+    font-size: inherit;
+}
+#toggle-theme { font-size: 14px; }
+.lang-text { color: #333; font-size: 17px; border-radius: 4px; }
+.lang-text:hover { background: #ffdcba; }
+.bottom-bar p { margin: 0; }
+.calculator {
+    margin-inline: 16px;
+    padding-bottom: 30px;
+    font-size: 15px;
+    line-height: 1.55;
+    --accent: #5b50a2;
+    --accent-tint: #f0eefb;
+    --muted: #5b6069;
+    --line: #d9dce5;
+}
+.dark .calculator {
+    --accent: #c3bbff;
+    --accent-tint: #3e3859;
+    --muted: #cbc8d6;
+    --line: #585867;
+}
+.calculator :is(button, input, textarea, summary):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+.calculator :is(input, textarea, button, summary) { scroll-margin: 110px; }
+.calculator :is(input, textarea) {
+    font: inherit;
+    background: var(--container-bg);
+    color: var(--text-color);
+    accent-color: var(--accent);
+}
+.calculator input[type=checkbox], .calculator input[type=radio] {
+    width: 16px;
+    height: 16px;
+    flex: none;
+    cursor: pointer;
+}
+.calculator :is(textarea, input[type=text]) {
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 6px 10px;
+}
+.calculator input[type=text] { width: 7.5em; text-align: center; }
+.calculator textarea {
+    display: block;
+    max-width: none;
+    resize: vertical;
+    margin: 9px 0;
+    font-variant-numeric: tabular-nums;
+}
+.calculator [aria-invalid=true] { border-color: var(--color-red) !important; }
+.calculator fieldset { min-width: 0; border: 0; }
+.calculator legend, .pair-limit span { font-weight: 600; margin: 0 0 6px; }
+.calculator label, .segments, .color-options, .skill-actions, .controls-row,
+.pagination, .result-group header, .team-tags, .candidate-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.calculator label { cursor: pointer; }
+.controls-row, .segments, .color-options, .skill-actions, .result-group header {
+    flex-wrap: wrap;
+}
+.controls-row { justify-content: space-between; gap: 10px 20px; }
+.calculator button {
+    padding: 7px 13px;
+    margin: 0;
+    background: var(--container-bg);
+    border: 1px solid var(--line);
+    color: var(--accent);
+    border-radius: 7px;
+    font-size: 14px;
+    font-weight: 600;
+    min-height: 36px;
+}
+.calculator button:hover { box-shadow: none; transform: none; background: var(--accent-tint); }
+.calculator button:disabled { opacity: .48; cursor: default; }
+.filter-panel {
+    margin: 16px 0;
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--card-bg);
+}
+.filter-panel .controls-row { align-items: flex-end; }
+.color-1 { --swatch: #faf8ef; }
+.color-2 { --swatch: #f99798; }
+.color-3 { --swatch: #87cfab; }
+.color-4 { --swatch: #91c7f1; }
+.color-5 { --swatch: #c9aafa; }
+.swatch, .segments label {
+    background: var(--container-bg);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 6px 10px;
+    min-height: 37px;
+    font-size: 14px;
+}
+.swatch {
+    background: var(--swatch);
+    color: #26242e;
+    border-color: #28263329;
+}
+.swatch:has(:checked), .segments label:has(:checked) {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+}
+.segments label:has(:checked) { background: var(--accent-tint); color: var(--accent); }
+.pair-limit { align-items: flex-start !important; flex-direction: column; gap: 0 !important; }
+.calculator .hint, .load-state, .result-guide, .calculator .plain-text {
+    color: var(--muted);
+    font-size: 13px;
+}
+.calculator .hint { margin: 8px 0 0; }
+.calculator .plain-container { margin-bottom: 14px; }
+.skill-mode { margin-top: 16px; padding-top: 0; }
+.skill-actions { margin: 12px 0; }
+.skill-actions .reset-skills { margin-left: auto; }
+.skill-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+    gap: 7px;
+    align-items: start;
+}
+.skill-field {
+    position: relative;
+    background: var(--container-bg);
+    border: 1px solid var(--line);
+    font-size: 14px;
+    border-radius: 8px;
+    padding: 7px 40px 7px 9px;
+}
+.skill-line { display: flex; align-items: center; min-height: 32px; gap: 8px; }
+.skill-line label { flex: 1; }
+.skill-field:has(input:checked) { border-color: var(--accent); background: var(--accent-tint); }
+.calculator .skill-field input[type=text] {
+    width: 2.7em;
+    margin-left: auto;
+    padding: 4px 0;
+    flex: none;
+}
+.skill-field summary {
+    cursor: pointer;
+    list-style: none;
+    position: absolute;
+    top: 10px;
+    right: 8px;
+    width: 25px;
+    line-height: 25px;
+    text-align: center;
+    background: var(--accent-tint);
+    color: var(--accent);
+    border-radius: 100%;
+    font-weight: bold;
+}
+.skill-field details[open] { padding: 7px 0 3px; color: var(--muted); font-size: 13px; }
+.action-row { justify-content: flex-start; }
+.calculator .submit-btn {
+    color: var(--container-bg);
+    background: var(--accent);
+    padding: 10px 30px;
+    border: none;
+    font-size: 16px;
+}
+.calculator .submit-btn:hover { background: var(--accent); filter: brightness(1.14); }
+.calculator .error-text, .unverified { color: var(--color-red); }
+.calculator .load-state, .result-guide p { margin: 0; }
+.result-guide { margin: 14px 0 22px; }
+.result-heading {
+    scroll-margin-top: 96px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 12px;
+}
+.result-heading strong { font-size: 18px; }
+.result-count, .team-score, .best, .weak-note { color: var(--accent); font-weight: 600; }
+.pagination { justify-content: center; gap: 16px; margin: 14px 0; }
+.teams .result-group {
+    margin: 12px 0;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--card-bg);
+    border: 1px solid var(--line);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 380px;
+}
+.result-group header { font-size: 14px; margin-bottom: 10px; }
+.result-group .swatch { padding: 2px 9px; min-height: auto; font-size: 13px; }
+.team-score { font-size: 16px; margin-left: auto; }
+.team-grid {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.team-grid.fixed-four, .team-grid.candidates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.team-card {
+    border-radius: 8px;
+    text-align: center;
+    padding: 8px;
+    overflow-wrap: anywhere;
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+.card-unowned-calc { box-shadow: inset 0 0 0 3px var(--highlight-calc); }
+.card-unowned-prophecy { box-shadow: inset 0 0 0 3px var(--highlight-prophecy); }
+.team-tags, .candidate-label { justify-content: center; gap: 3px; }
+.team-tags { flex-wrap: wrap; align-content: center; min-height: 48px; }
+.team-tags img, .candidate-label img { width: min(54px, 45%); height: auto; }
+.candidate-label img { width: 54px; }
+.team-tags .attribute { width: 23px; }
+.candidates .team-tags { min-height: auto; }
+.candidate-label {
+    justify-content: flex-start;
+    gap: 5px;
+    font-size: 13px;
+    color: var(--muted);
+    margin: 12px 0 8px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--line);
+}
+.team-card figure { width: 100%; }
+.team-card figure .portrait { width: 80px; max-width: 100%; height: auto; display: block; }
+.team-card figcaption, .team-card .card-title { font-size: 12px; line-height: 1.45; }
+.team-card figcaption { width: 100%; }
+.team-card figcaption a { color: var(--card-title-text); text-decoration: none; }
+.team-card figcaption a:hover { text-decoration: underline; }
+.team-card .card-banner { margin-top: 5px; padding: 3px 6px; font-size: 11px; box-shadow: none; }
+.card-skills { margin-top: auto; text-align: left; }
+.hide-skills .card-skills { display: none; }
+.card-skill { background: var(--container-bg); padding: 4px; margin-top: 3px; border-radius: 6px; }
+.card-skill summary { cursor: pointer; color: var(--accent); }
+.card-skill > summary { display: flex; align-items: center; gap: 4px; }
+.card-skill > summary::after { content: "⌄"; margin-left: auto; }
+.card-skill[open] > summary::after { transform: rotate(180deg); }
+.card-skill img { width: 23px; height: 23px; }
+.card-skill > div { margin: 5px 0; }
+@media (max-width: 920px) {
+    .calculator { margin-inline: 6px; font-size: 14px; }
+    .team-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .team-grid.fixed-four, .team-grid.candidates { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (min-width: 761px) and (max-width: 960px) {
+    .navbar .nav-item { font-size: 13px; padding: 10px 4px; }
+    .container { margin-left: 30px; }
+}
+@media (max-width: 760px) {
+    .navbar {
+        position: sticky;
+        margin: -10px -10px 0;
+        width: auto;
+        display: grid; grid-template-columns: repeat(3, 1fr); padding: 3px 0; }
+    .navbar .nav-item { width: 100%; padding: 6px 1px; font-size: 12px; line-height: 1.4; text-align: center; }
+    #lang-switcher { position: static; flex-direction: row; justify-content: center; margin-top: 8px; }
+    body { padding: 10px; }
+    .bottom-bar { position: static; height: auto; width: auto; margin: 0 -10px -10px; padding: 8px; }
+    .container { margin: 6px 0 14px; padding: 12px; min-width: 0; }
+    .tab-content { padding-top: 6px; margin-inline: 0; }
+    .calculator button { font-size: 13px; padding: 6px 10px; }
+    .filter-panel { padding: 12px; }
+    .team-grid, .team-grid.fixed-four, .team-grid.candidates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .result-group header { gap: 4px; font-size: 12px; }
+    .team-score { font-size: 14px; }
+    .result-group .swatch { padding: 2px 5px; }
+    .team-card { padding: 7px 5px; }
+    .teams .result-group { padding: 7px; }
+    .skill-actions .reset-skills { margin-left: 0; }
+    .segments, .color-options { gap: 6px; }
+    .swatch, .segments label { padding: 6px 8px; gap: 5px; font-size: 13px; }
+    .skill-field summary { width: 30px; line-height: 30px; top: 8px; right: 5px; }
+    .calculator .plain-container { flex-direction: row; gap: 12px; }
+    .calculator .plain-image img { max-width: 55px; }
+}

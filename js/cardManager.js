@@ -1,254 +1,181 @@
-let isFilteringSSR = false; // 是否处于 SSR 过滤模式
+// The picker keeps display IDs only, in memory for this page visit.
+(() => {
+  const list = document.getElementById("card-list");
+  const input = document.getElementById("selected-ids");
+  const message = document.getElementById("card-manager-error");
+  const toggleSR = document.getElementById("toggle-sr");
+  const filterSSR = document.getElementById("filter-ssr");
+  const srIds = [];
+  let selected = new Set();
+  let ssrOnly = false;
+  let loading;
 
-// 获取当前文本框中的 ID 列表（返回显示 ID 的 Set）
-function getSelectedIdsFromUI() {
-    const inputEl = document.getElementById("selected-ids");
-    if (!inputEl) return new Set();
-    return new Set(inputEl.value.split(",")
-        .map(s => s.trim())
-        .filter(s => s !== ""));
-}
+  function translate(element, key) {
+    element.dataset.i18n = key;
+    element.textContent = getI18n(key);
+  }
 
-// 将 ID 列表回写到文本框（不保存到本地存储）
-function setSelectedIdsToUI(idSet) {
-    const idArray = Array.from(idSet);
-    idArray.sort((a, b) => {
-        const numA = parseInt(a, 10);
-        const numB = parseInt(b, 10);
-        if (isNaN(numA) || isNaN(numB)) return 0;
-        return numB - numA;
-    });
-    const idString = idArray.join(",");
-    const inputEl = document.getElementById("selected-ids");
-    if (inputEl) {
-        if (inputEl.tagName === 'TEXTAREA') {
-            inputEl.value = idString;
-        }
-        inputEl.innerHTML = idString;
+  function feedback(key = "") {
+    message.style.display = key ? "block" : "none";
+    message.classList.toggle("copy-success", key === "alert.copy-success");
+    input.setAttribute("aria-invalid", String(key === "calc.error.invalid-input"));
+    if (key) translate(message, key);
+  }
+
+  function readInput() {
+    if (!input.value.trim()) return new Set();
+    const ids = parseOwned(input.value);
+    if (!ids) {
+      feedback("calc.error.invalid-input");
+      input.focus();
     }
-    
-    // 同步更新页面上可见卡牌的选中样式
-    syncCardClasses(idSet);
-}
-
-// 根据 ID 集合同步页面卡牌的选中样式
-function syncCardClasses(displayIdSet) {
-    document.querySelectorAll(".card").forEach(cardEl => {
-        const internalId = parseInt(cardEl.dataset.id, 10);
-        const displayId = String(internalId >= 337 ? internalId - 19 : internalId);
-        if (displayIdSet.has(displayId)) {
-            cardEl.classList.add("selected");
-        } else {
-            cardEl.classList.remove("selected");
-        }
-    });
-}
-
-// 更新已选卡片 ID 的显示（由单卡点击触发）
-function updateSelectedIdsDisplay() {
-    const currentDisplaySet = getSelectedIdsFromUI();
-    
-    // 获取当前页面上所有可见且【未选中】的卡牌 ID
-    const unselectedInDom = new Set();
-    document.querySelectorAll(".card:not(.selected)").forEach(el => {
-        const id = parseInt(el.dataset.id, 10);
-        unselectedInDom.add(String(id >= 337 ? id - 19 : id));
-    });
-
-    // 获取当前页面上所有可见且【选中】的卡牌 ID
-    const selectedInDom = new Set();
-    document.querySelectorAll(".card.selected").forEach(el => {
-        const id = parseInt(el.dataset.id, 10);
-        selectedInDom.add(String(id >= 337 ? id - 19 : id));
-    });
-
-    const nextSet = new Set();
-    selectedInDom.forEach(id => nextSet.add(id));
-    
-    currentDisplaySet.forEach(id => {
-        if (!unselectedInDom.has(id)) {
-            nextSet.add(id);
-        }
-    });
-
-    setSelectedIdsToUI(nextSet);
-}
-
-// 应用手动输入的 ID 列表（导入功能）
-function applySelection() {
-  const inputEl = document.getElementById("selected-ids");
-  const errorEl = document.getElementById("card-manager-error");
-  if (!inputEl) return;
-
-  const inputText = inputEl.value.trim().replace(/\s+/g, '');
-
-  if (inputText === "") {
-    clearAllSelectedCards();
-    if (errorEl) errorEl.style.display = "none";
-    return;
+    return ids;
   }
 
-  // 检查格式是否正确
-  if (!/^\d+(,\d+)*$/.test(inputText)) {
-    if (errorEl) {
-      errorEl.textContent = getI18n("calc.error.invalid-input");
-      errorEl.style.display = "block";
+  function allSR(ids) {
+    return srIds.length > 0 && srIds.every(id => ids.has(id));
+  }
+
+  function updateButtons() {
+    toggleSR.disabled = ssrOnly || !srIds.length;
+    translate(toggleSR, ssrOnly ? "btn.sr-disabled" :
+      allSR(selected) ? "btn.remove-all-sr" : "btn.select-all-sr");
+    translate(filterSSR, ssrOnly ? "btn.show-all" : "btn.only-show-ssr");
+    filterSSR.setAttribute("aria-pressed", String(ssrOnly));
+  }
+
+  function syncCards() {
+    for (const card of list.querySelectorAll(".card")) {
+      const active = selected.has(Number(card.dataset.id));
+      if (active === card.classList.contains("selected")) continue;
+      card.classList.toggle("selected", active);
+      card.querySelector("button").setAttribute("aria-pressed", String(active));
     }
-    return;
+    updateButtons();
   }
-  if (errorEl) errorEl.style.display = "none";
 
-  const displayIds = inputText.split(",").map(s => s.trim());
-  setSelectedIdsToUI(new Set(displayIds));
-}
-
-// 渲染卡牌列表
-function renderCards(cards, selectedIds = new Set()) {
-  const cardListEl = document.getElementById("card-list");
-  if (!cardListEl) return;
-
-  if (cards.length === 0) {
-    cardListEl.innerText = getI18n("cardmanager.load-failure") || "卡牌加载失败。";
-    return;
+  function apply(ids) {
+    if (!ids) return;
+    selected = ids;
+    input.value = [...ids].sort((a, b) => b - a).join(",");
+    feedback();
+    syncCards();
   }
-  cardListEl.innerHTML = "";
-  cards
-    .slice()
-    .sort((a, b) => b.id - a.id)
-    .forEach(card => {
-      const cardEl = document.createElement("div");
-      cardEl.className = "card";
-      cardEl.dataset.id = card.id;
 
-      if (card.rarity.trim() === "4") {
-        cardEl.classList.add("gold-border");
-      } else if (card.rarity.trim() === "3") {
-        cardEl.classList.add("silver-border");
-      }
+  async function copySelection() {
+    const ids = readInput();
+    if (!ids) return;
+    if (!ids.size) return feedback("alert.no-selection");
+    apply(ids);
+    try {
+      await navigator.clipboard.writeText(input.value);
+      feedback("alert.copy-success");
+    } catch {
+      input.focus();
+      input.select();
+      feedback("alert.copy-fail");
+    }
+  }
 
-      const displayId = String(card.id >= 337 ? card.id - 19 : card.id);
-      if (selectedIds.has(displayId)) {
-        cardEl.classList.add("selected");
-      }
-
-      cardEl.innerHTML = `
+  function render(cards) {
+    const fragment = document.createDocumentFragment();
+    const ids = Object.keys(cards).map(Number).sort((a, b) => b - a);
+    srIds.length = 0;
+    for (const id of ids) {
+      const card = cards[id];
+      if (card.rarity !== 3 && card.rarity !== 4) continue;
+      const sr = card.rarity === 3;
+      if (sr) srIds.push(id);
+      const tile = document.createElement("div");
+      tile.className = sr ? "card silver-border" : "card gold-border";
+      tile.dataset.id = id;
+      // Keep the Wiki link outside the selection button.
+      tile.innerHTML = `
         <figure>
-          <img src="public/images/card_icons/Card_icon_${displayId}.png"
-              alt="${card.title}" onerror="this.onerror=null; this.src='public/images/miscs/placeholder.png';">
-          <figcaption>${formatCardCaption(card)}</figcaption>
-        </figure>
-      `;
-      cardEl.addEventListener("click", () => {
-        cardEl.classList.toggle("selected");
-        updateSelectedIdsDisplay();
-      });
-      cardListEl.appendChild(cardEl);
-    });
-}
-
-// 设置按钮绑定
-function setupButtons() {
-  const safeAddListener = (id, event, fn) => {
-    const el = document.getElementById(id);
-    if (el) el.addEventListener(event, fn);
-  };
-  safeAddListener("toggle-sr", "click", toggleAllSR);
-  safeAddListener("filter-ssr", "click", filterSSR);
-  safeAddListener("clear-selection", "click", clearAllSelectedCards);
-  safeAddListener("copy-result", "click", copySelectedIds);
-  safeAddListener("apply-selection", "click", applySelection);
-}
-
-function toggleAllSR() {
-  const toggleButton = document.getElementById("toggle-sr");
-  if (!toggleButton) return;
-
-  if (isFilteringSSR) {
-    isFilteringSSR = false;
-    toggleButton.textContent = getI18n("btn.only-show-ssr");
-    loadCards(() => toggleAllSR());
-    return;
+          <button type="button" class="picker-toggle" aria-pressed="false">
+            <img loading="lazy" decoding="async" width="80" height="80"
+                 src="public/images/card_icons/Card_icon_${id}.png">
+          </button>
+          <figcaption>${formatCardCaption(card, id)}</figcaption>
+        </figure>`;
+      tile.querySelector("img").alt = `${sr ? "SR" : "SSR"} ${id} ${card.title}`;
+      fragment.append(tile);
+    }
+    if (!fragment.childElementCount) throw new Error("Empty card index");
+    list.replaceChildren(fragment);
+    syncCards();
   }
-  
-  fetchAndParseCards().then(allCards => {
-      const allSrDisplayIds = allCards
-        .filter(c => c.rarity.trim() === "3")
-        .map(c => String(c.id >= 337 ? c.id - 19 : c.id));
 
-      const currentSet = getSelectedIdsFromUI();
-      const isAllSrSelected = allSrDisplayIds.every(id => currentSet.has(id));
+  async function populate() {
+    const status = document.createElement("p");
+    status.setAttribute("role", "status");
+    translate(status, "ui.loading");
+    list.replaceChildren(status);
+    try {
+      render(await getCards());
+      filterSSR.disabled = false;
+    } catch {
+      srIds.length = 0;
+      updateButtons();
+      const retry = document.createElement("button");
+      retry.type = "button";
+      translate(status, "cardmanager.load-failure");
+      translate(retry, "ui.retry");
+      retry.addEventListener("click", loadCards);
+      list.replaceChildren(status, retry);
+      loading = null;
+    }
+  }
 
-      if (isAllSrSelected) {
-        allSrDisplayIds.forEach(id => currentSet.delete(id));
-      } else {
-        allSrDisplayIds.forEach(id => currentSet.add(id));
-      }
+  // Keep the DOM (including focusable controls, selected cards and scroll
+  // position) intact across tab changes. A failed fetch may be retried.
+  window.loadCards = function loadCards() {
+    loading ??= populate();
+    return loading;
+  };
 
-      setSelectedIdsToUI(currentSet);
-      toggleButton.textContent = getI18n(isAllSrSelected ? "btn.select-all-sr" : "btn.remove-all-sr");
+  filterSSR.disabled = toggleSR.disabled = true;
+  input.autocomplete = "off";
+  input.setAttribute("aria-describedby", message.id);
+  message.setAttribute("role", "status");
+  input.addEventListener("input", () => feedback());
+  document.addEventListener("languagechange", updateButtons);
+  document.getElementById("clear-selection").addEventListener("click", () => apply(new Set()));
+  document.getElementById("apply-selection").addEventListener("click", () => apply(readInput()));
+  document.getElementById("copy-result").addEventListener("click", copySelection);
+
+  filterSSR.addEventListener("click", () => {
+    ssrOnly = !ssrOnly;
+    list.classList.toggle("ssr-only", ssrOnly);
+    updateButtons();
   });
-}
 
-function restoreSelectedCards(selectedIds) {
-  syncCardClasses(selectedIds);
-  updateSelectedIdsDisplay();
-}
+  toggleSR.addEventListener("click", () => {
+    const ids = readInput();
+    if (!ids) return;
+    const remove = allSR(ids);
+    for (const id of srIds) {
+      if (remove) ids.delete(id);
+      else ids.add(id);
+    }
+    apply(ids);
+  });
 
-function filterSSR() {
-  const toggleSRButton = document.getElementById("toggle-sr");
-  const selectedIds = getSelectedIdsFromUI();
+  list.addEventListener("click", event => {
+    const card = event.target.closest(".card");
+    if (!card || event.target.closest("a")) return;
+    const ids = readInput();
+    if (!ids) return;
+    const id = Number(card.dataset.id);
+    if (!ids.delete(id)) ids.add(id);
+    apply(ids);
+  });
 
-  if (isFilteringSSR) {
-    isFilteringSSR = false;
-    const filterBtn = document.getElementById("filter-ssr");
-    if (filterBtn) filterBtn.textContent = getI18n("btn.only-show-ssr");
-    if (toggleSRButton) toggleSRButton.textContent = getI18n("btn.select-all-sr");
-    loadCards().then(() => restoreSelectedCards(selectedIds));
-  } else {
-    fetch("public/data/character_card.csv")
-      .then(res => res.text())
-      .then(csv => {
-        const cards = parseCSV(csv);
-        const ssrCards = cards.filter(card => card.rarity.trim() === "4");
-        renderCards(ssrCards, selectedIds);
-        isFilteringSSR = true;
-        const filterBtn = document.getElementById("filter-ssr");
-        if (filterBtn) filterBtn.textContent = getI18n("btn.show-all");
-        if (toggleSRButton) toggleSRButton.textContent = getI18n("btn.sr-disabled");
-      })
-      .catch(err => console.error("加载卡牌数据失败:", err));
-  }
-}
-
-function clearAllSelectedCards() {
-  setSelectedIdsToUI(new Set());
-}
-
-function copySelectedIds() {
-  const inputEl = document.getElementById("selected-ids");
-  const text = inputEl ? inputEl.value : "";
-  const ids = text.match(/\d+(,\s*\d+)*/);
-  if (!ids) {
-    alert(getI18n("alert.no-selection") || "No cards selected.");
-    return;
-  }
-  navigator.clipboard.writeText(ids[0])
-    .then(() => alert(getI18n("alert.copy-success") || "结果已复制到剪贴板"))
-    .catch(err => {
-      alert(getI18n("alert.copy-fail") || "复制失败，请手动复制");
-      console.error(err);
-    });
-}
-
-// 在 i18n.js 中暴露此函数供 loadLanguage 调用
-function updateDynamicText() {
-  const setText = (id, key) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = getI18n(key);
-  };
-  setText("clear-selection", "btn.clear");
-  setText("toggle-sr", isFilteringSSR ? "btn.sr-disabled" : "btn.select-all-sr");
-  setText("filter-ssr", isFilteringSSR ? "btn.show-all" : "btn.only-show-ssr");
-  setText("copy-result", "btn.copy");
-  setText("apply-selection", "btn.import");
-}
+  list.addEventListener("error", event => {
+    const image = event.target;
+    if (image.matches(".picker-toggle img") && !image.dataset.failed) {
+      image.dataset.failed = "true";
+      image.src = "public/images/miscs/placeholder.png";
+    }
+  }, true);
+})();

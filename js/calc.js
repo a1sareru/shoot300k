@@ -1,128 +1,194 @@
-document.addEventListener("DOMContentLoaded", () => {
-    const cardInput = document.getElementById("card-input");
-    const submitCalc = document.getElementById("submit-calc");
-    const calcErrorInvalidInput = document.getElementById("calc-error-invalid-input");
-    const calcErrorLoadFailure = document.getElementById("calc-error-load-failure");
-    const calcResults = document.getElementById("calc-results");
-    const onlyOwnedAllCheckbox = document.getElementById("calc-only-owned-all");
+"use strict";
 
-    // 尝试从 localStorage 读取上次的输入
-    const savedIds = localStorage.getItem("cardInput");
-    if (savedIds) {
-        cardInput.value = savedIds;
+function setupCalculator(tab, prophecy) {
+    tab.append(document.getElementById("calculator").content.cloneNode(true));
+    const find = selector => tab.querySelector(selector);
+    const form = find("form");
+    const fields = form.elements;
+    const input = fields.inventory;
+    const storage = prophecy ? "prophecyCardInput" : "cardInput";
+    const results = find(".teams");
+    const validation = find(".validation");
+    const loading = find(".load-state");
+    const retry = find(".retry");
+    const submit = find(".submit-btn");
+    const keys = Object.keys(Solver.presets[0]);
+    let state;
+    let version = 0;
+    let retrySubmit = false;
+
+    input.id = prophecy ? "prophecy-card-input" : "card-input";
+    input.value = localStorage.getItem(storage) || "";
+    results.id = prophecy ? "prophecy-calc-results" : "calc-results";
+    results.dataset.i18n = prophecy ? "prophcy-results-original-text" : "calc-results-original-text";
+    submit.id = prophecy ? "submit-prophecy-calc" : "submit-calc";
+    submit.dataset.i18n = prophecy ? "btn.prophecy" : "btn.calc";
+    find(".missing-note").dataset.i18n = prophecy ? "prophecy-desc-line2" : "calc-desc-line2";
+    if (prophecy) find(".only-owned").remove();
+    else {
+        fields.owned.checked = localStorage.getItem("calcOnlyOwnedAll") === "true";
+        fields.owned.onchange = () => localStorage.setItem("calcOnlyOwnedAll", fields.owned.checked);
     }
+    input.oninput = () => localStorage.setItem(storage, input.value.trim());
+    find(".use-selection").onclick = () => {
+        const value = document.getElementById("selected-ids").value.trim();
+        if (!value) return showError("alert.no-selection");
+        if (!parseOwned(value)) return showError("calc.error.invalid-input");
+        input.value = value;
+        input.dispatchEvent(new Event("input", {bubbles: true}));
+    };
 
-    // 尝试从 localStorage 读取复选框状态
-    const savedOnlyOwnedAll = localStorage.getItem("calcOnlyOwnedAll");
-    if (savedOnlyOwnedAll === "true") {
-        onlyOwnedAllCheckbox.checked = true;
-    }
+    find(".color-options").innerHTML = colorKeys.map((key, i) => `
+        <label class="swatch color-${i + 1}">
+            <input type="checkbox" name="color" value="${i + 1}">
+            <span data-i18n="${key}"></span>
+        </label>`).join("");
+    const checkedColors = () => Array.from(form.querySelectorAll('[name="color"]:checked'), el => +el.value);
+    find(".color-options").onchange = event => {
+        const tooMany = checkedColors().length > 2;
+        if (tooMany) event.target.checked = false;
+        find(".color-error").hidden = !tooMany;
+    };
 
-    // 监听输入框变化，实时保存
-    cardInput.addEventListener("input", () => {
-        localStorage.setItem("cardInput", cardInput.value.trim());
-    });
-
-    // 监听复选框变化，实时保存
-    onlyOwnedAllCheckbox.addEventListener("change", () => {
-        localStorage.setItem("calcOnlyOwnedAll", onlyOwnedAllCheckbox.checked);
-    });
-
-    // 监听提交按钮点击
-    submitCalc.addEventListener("click", async () => {
-        let inputText = cardInput.value.trim().replace(/\s+/g, '');
-
-        // 检查是否为合法的整数列表
-        if (!/^\d+(,\d+)*$/.test(inputText)) {
-            calcErrorInvalidInput.textContent = getI18n("calc.error.invalid-input");
-            calcErrorInvalidInput.classList.remove("hidden");
-            calcErrorInvalidInput.classList.add("visible");
-            return;
+    find(".skill-grid").innerHTML = keys.map((key, i) => `
+        <div class="skill-field">
+            <div class="skill-line">
+                <input type="checkbox" name="selected" id="${tab.id}-selected-${i}" value="${key}" class="simple">
+                <label data-i18n="skill.name.${key}"></label>
+                <input type="text" name="weight" id="${tab.id}-weight-${i}" inputmode="numeric" class="weighted"
+                    data-key="${key}" data-label="skill.name.${key}" value="${Solver.presets[0][key]}">
+            </div>
+            <details><summary data-label="ui.details" aria-describedby="${tab.id}-help-${i}">?</summary>
+                <span id="${tab.id}-help-${i}" data-i18n="skill.help.${key}"></span>
+            </details>
+        </div>`).join("");
+    const weights = Array.from(fields.weight);
+    function setMode() {
+        const mode = fields.mode.value;
+        find(".skill-settings").hidden = mode === "none";
+        for (const el of form.querySelectorAll(".simple, .weighted")) {
+            el.hidden = !el.classList.contains(mode);
+            if (el.matches("input")) el.disabled = el.hidden;
         }
-        calcErrorInvalidInput.classList.add("hidden");
-        calcErrorInvalidInput.classList.remove("visible");
+        for (const label of form.querySelectorAll(".skill-field label")) {
+            const active = label.parentElement.querySelector("input:enabled");
+            if (active) label.htmlFor = active.id;
+        }
+    }
+    for (const radio of fields.mode) radio.onchange = setMode;
+    setMode();
 
-        // 在提交时更新 localStorage
-        localStorage.setItem("cardInput", inputText);
+    function preset(index) {
+        for (const el of weights) el.value = index == null ? "0" : Solver.presets[index][el.dataset.key];
+        form.dispatchEvent(new Event("input"));
+    }
+    for (const el of form.querySelectorAll("[data-preset]")) {
+        el.onclick = () => preset(Number(el.dataset.preset));
+    }
+    find(".reset-skills").onclick = () => {
+        for (const el of fields.selected) el.checked = false;
+        preset(null);
+    };
 
-        // 解析卡牌ID列表
-        const ids = inputText.split(",").map(id => Number(id.trim()));
+    function showError(key, el) {
+        validation.dataset.i18n = key;
+        validation.textContent = getI18n(key);
+        validation.hidden = false;
+        if (el) {
+            el.setAttribute("aria-invalid", "true");
+            el.focus();
+        }
+    }
 
-        // 调用计算函数
-        await calculateCardSet(ids);
-    });
+    function readOptions() {
+        const limit = fields.limit.value.trim();
+        if (limit && (!/^[1-9]\d*$/.test(limit) || !Number.isSafeInteger(Number(limit)))) {
+            return showError("ui.limitError", fields.limit);
+        }
+        const mode = fields.mode.value;
+        const scores = {};
+        if (mode === "weighted") {
+            for (const el of weights) {
+                if (!/^[0-5]$/.test(el.value.trim())) return showError("ui.weightError", el);
+                scores[el.dataset.key] = Number(el.value);
+            }
+        }
+        return {
+            prophecy, onlyOwned: Boolean(fields.owned?.checked),
+            limit: Number(limit), colors: checkedColors(), mode, weights: scores,
+            selected: Array.from(fields.selected).filter(el => el.checked && !el.disabled).map(el => el.value)
+        };
+    }
 
+    function goToPage(page) {
+        state.page = page;
+        renderPage(tab, state, goToPage);
+        find(".result-heading").scrollIntoView({block: "start"});
+    }
 
+    function status(key) {
+        loading.dataset.i18n = key;
+        loading.textContent = getI18n(key);
+        retry.hidden = key !== "calc.error.load-failure";
+    }
 
-    // 计算卡组逻辑框架
-    async function calculateCardSet(ids) {
+    async function load(query) {
+        const current = ++version;
+        status("ui.loading");
         try {
-            // 预处理：所有 cardId >= 337 的需要 +19
-            const ids19 = ids.map(id => (id >= 337 ? id + 19 : id));
-            const filteredIds19 = await filtedCardByIds19(ids19);
-            const filteredIds19Set = new Set(filteredIds19);
-
-            // 读取 JSON 数据
-            const fullSolutionResponse = await fetch("solutions/full_solution.json");
-
-            if (!fullSolutionResponse.ok) {
-                throw new Error("无法加载卡组计算数据");
+            const {cards, groups} = await getCalculationData();
+            if (current !== version) return;
+            if (query) {
+                state = {...query, cards, page: 1, ...Solver.solve(groups, cards, query.owned, query.options)};
+                delete results.dataset.i18n;
+                renderPage(tab, state, goToPage);
             }
-
-            const fullSolutionData = await fullSolutionResponse.json();
-
-            let results = []; // 计算出的卡组组合
-
-            // 获取复选框状态
-            const onlyOwnedAll = onlyOwnedAllCheckbox.checked;
-
-            // 遍历 fullSolutionData
-            for (const solution in fullSolutionData) {
-                // solution has "quad" and "card0s"
-                const quadCandidate = fullSolutionData[solution]["q"];
-                const card0Candidates = fullSolutionData[solution]["a"];
-                const tags = fullSolutionData[solution]["t"];
-                const colors = fullSolutionData[solution]["c"];
-
-                if (!quadCandidate || !card0Candidates) continue; // 跳过空数据
-
-                // 如果勾选了"只显示五张全有"，检查是否全部持有
-                // 正确逻辑：4张固定卡全部持有 AND N张候选卡中至少持有1张
-                if (onlyOwnedAll) {
-                    const quadAllOwned = quadCandidate.every(id => filteredIds19Set.has(id));
-                    const anyCard0Owned = card0Candidates.some(id => filteredIds19Set.has(id));
-                    if (!quadAllOwned || !anyCard0Owned) continue; // 不满足条件，跳过
-                }
-
-                if (card0Candidates.some(id => filteredIds19.includes(id))) {
-                    if (quadCandidate.filter(id => filteredIds19.includes(id)).length >= 3) {
-                        results.push({
-                            quad: quadCandidate,
-                            dset: card0Candidates,
-                            dset_tag: tags,
-                            colors: colors
-                        });
-                    }
-                }
-                else if (quadCandidate.every(id => filteredIds19.includes(id))) {
-                    results.push({
-                        quad: quadCandidate,
-                        dset: card0Candidates,
-                        dset_tag: tags,
-                        colors: colors
-                    });
-                }
-            }
-
-            // 渲染计算结果
-            renderCalcResults(calcResults, results, filteredIds19, "pink", getI18n("calc.no-result"));
+            status("");
         } catch (error) {
-            document.getElementById("calc-error-load-failure").textContent = getI18n("calc.error.load-failure");
-            document.getElementById("calc-error-load-failure").classList.remove("hidden");
-            document.getElementById("calc-error-load-failure").classList.add("visible");
-            console.error(error);
+            if (current !== version) return;
+            console.warn(error);
+            retrySubmit = Boolean(query);
+            status("calc.error.load-failure");
         }
     }
 
+    form.addEventListener("input", event => {
+        validation.hidden = true;
+        form.querySelectorAll("[aria-invalid]").forEach(el => el.removeAttribute("aria-invalid"));
+        if (event.target === fields.skills) return;
+        // Invalidate a pending calculation and any visible rows with outdated filters.
+        ++version;
+        if (loading.dataset.i18n === "ui.loading") status("");
+        if (state) {
+            state = null;
+            results.replaceChildren();
+            find(".result-count").textContent = "";
+            find(".weak-note").hidden = true;
+            for (const nav of tab.querySelectorAll(".pagination")) nav.hidden = true;
+        }
+    });
+    form.onsubmit = event => {
+        event.preventDefault();
+        validation.hidden = true;
+        find(".color-error").hidden = true;
+        const owned = parseOwned(input.value);
+        if (!owned) return showError("calc.error.invalid-input", input);
+        const options = readOptions();
+        if (options) load({owned, options});
+    };
+    fields.skills.onchange = () => tab.classList.toggle("hide-skills", !fields.skills.checked);
+    retry.onclick = () => retrySubmit ? form.requestSubmit() : load();
+    tab.addEventListener("preload", () => { if (!state && !loading.textContent) load(); });
+    document.addEventListener("languagechange", () => {
+        if (state) renderPage(tab, state, goToPage);
+    });
+    results.addEventListener("error", event => {
+        const img = event.target;
+        if (img.tagName !== "IMG") return;
+        if (img.classList.contains("portrait")) img.replaceWith(getI18n("ui.imageError"));
+        else img.hidden = true;
+    }, true);
+}
 
-});
+setupCalculator(document.getElementById("calc"), false);
+setupCalculator(document.getElementById("prophecy"), true);

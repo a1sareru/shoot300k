@@ -1,95 +1,64 @@
 let currentLangDict = {};
+const dictionaries = new Map();
+let languageRequest = 0;
 
-let supportedLangs = ["zh", "ja", "en", "kr"];
+function getI18n(key, params = {}, fallback = "") {
+    const template = currentLangDict[key] || fallback;
+    return template.replace(/\{(\w+)\}/g, (_, k) => params[k] ?? "");
+}
 
-function getI18n(key, params = {}, fallback = '') {
-  const template = currentLangDict[key] || fallback;
-  return template.replace(/\{(\w+)\}/g, (_, k) => params[k] ?? '');
+function languageCode(value) {
+    const code = (value || "").toLowerCase().split(/[-_]/)[0];
+    if (code === "ko") return "kr";
+    return ["zh", "ja", "en", "kr"].includes(code) ? code : null;
+}
+
+function translatePage() {
+    // data-i18n HTML comes only from our dictionaries. Card data is escaped separately.
+    for (const el of document.querySelectorAll("[data-i18n]")) {
+        const value = getI18n(el.dataset.i18n, JSON.parse(el.dataset.i18nParams || "{}"));
+        if (!value) continue;
+        if ("placeholder" in el) el.placeholder = value;
+        else el.innerHTML = value;
+    }
+    for (const el of document.querySelectorAll("[data-label]")) {
+        el.setAttribute("aria-label", getI18n(el.dataset.label));
+    }
+    document.dispatchEvent(new Event("languagechange"));
 }
 
 async function loadLanguage(lang) {
-  try {
-    const res = await fetch(`lang/${lang}.json`);
-    if (!res.ok) throw new Error("语言包加载失败");
-
-    const dict = await res.json();
-    currentLangDict = dict;
-
-    document.querySelectorAll("[data-i18n]").forEach(el => {
-      const key = el.getAttribute("data-i18n");
-      let params = {};
-
-      // 优先使用 dataset 中的缓存参数（语言切换时也能保留）
-      if (el.dataset.i18nParamsCache) {
-        try {
-          params = JSON.parse(el.dataset.i18nParamsCache);
-        } catch {
-          params = {};
-        }
-      }
-      // 如果初始渲染，还没有缓存
-      else if (el.getAttribute("data-i18n-params")) {
-        try {
-          params = JSON.parse(el.getAttribute("data-i18n-params"));
-          el.dataset.i18nParamsCache = JSON.stringify(params);  // 缓存起来
-        } catch {
-          params = {};
-        }
-      }
-
-      const value = getI18n(key, params);
-      if (!value) return;
-
-      if ("placeholder" in el) {
-        el.placeholder = value;
-      } else {
-        el.innerHTML = value;
-      }
-    });
-
-    // 更新动态生成的文字（按钮等）
-    if (typeof updateDynamicText === 'function') {
-      updateDynamicText();
+    const request = ++languageRequest;
+    const error = document.getElementById("language-error");
+    error.hidden = true;
+    if (!dictionaries.has(lang)) dictionaries.set(lang, fetchJSON("lang/" + lang + ".json"));
+    let dict;
+    try {
+        dict = await dictionaries.get(lang);
+    } catch {
+        dictionaries.delete(lang);
+        if (request !== languageRequest) return;
+        error.hidden = false;
+        error.textContent = getI18n("ui.retry", {}, "重试 / 再試行 / Retry / 재시도");
+        error.onclick = () => loadLanguage(lang);
+        return;
     }
-  } catch (e) {
-    console.error(e);
-  }
-}
-
-function highlightActiveLang(lang) {
-  document.querySelectorAll(".lang-text").forEach(el => {
-    el.classList.toggle("active", el.getAttribute("data-lang") === lang);
-  });
-}
-
-function detectBrowserLang(supported = supportedLangs, fallback = "zh") {
-  const lang = (navigator.language || "").toLowerCase();
-  for (const code of supported) {
-    if (lang.startsWith(code)) return code;
-  }
-  return fallback;
+    if (request !== languageRequest) return;
+    currentLangDict = dict;
+    document.documentElement.lang = lang === "kr" ? "ko" : lang;
+    localStorage.setItem("lang", lang);
+    for (const el of document.querySelectorAll(".lang-text")) {
+        const active = el.dataset.lang === lang;
+        el.classList.toggle("active", active);
+        el.setAttribute("aria-pressed", String(active));
+    }
+    translatePage();
 }
 
 document.addEventListener("DOMContentLoaded", () => {
-  const stored = localStorage.getItem("lang");
-  const lang = stored || detectBrowserLang(supportedLangs, "zh");
-
-  loadLanguage(lang).then(() => {
-    fetchRepoLastUpdated();
-    fetchCardDataLastUpdated();
-  });
-
-  highlightActiveLang(lang);
-
-  document.querySelectorAll(".lang-text").forEach(span => {
-    span.addEventListener("click", () => {
-      const selectedLang = span.getAttribute("data-lang");
-      localStorage.setItem("lang", selectedLang);
-      loadLanguage(selectedLang).then(() => {
-        fetchRepoLastUpdated();
-        fetchCardDataLastUpdated();
-      });
-      highlightActiveLang(selectedLang);
-    });
-  });
+    const lang = languageCode(localStorage.getItem("lang")) || languageCode(navigator.language) || "zh";
+    for (const el of document.querySelectorAll(".lang-text")) {
+        el.addEventListener("click", () => loadLanguage(el.dataset.lang));
+    }
+    loadLanguage(lang);
 });

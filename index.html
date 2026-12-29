@@ -16,20 +16,29 @@
   <!-- CSS -->
   <link rel="stylesheet" href="css/openmoji-color-awesome.css">
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/picker.css">
+  <link rel="stylesheet" href="css/calculator.css">
 </head>
 
 <body>
   <!-- 固定顶部的导航栏 -->
   <nav class="navbar">
-    <a class="nav-item" data-target="topPage" data-i18n="top.nav-topPage"><i class='oma oma-star'></i> 首页</a>
-    <a class="nav-item" data-target="selectCards" data-i18n="top.nav-selectCards"><i
+    <a class="nav-item" href="#topPage" data-target="topPage" data-i18n="top.nav-topPage"><i class='oma oma-star'></i> 首页</a>
+    <a class="nav-item" href="#selectCards" data-target="selectCards" data-i18n="top.nav-selectCards"><i
         class='oma oma-flower-playing-cards'></i> 持有卡牌</a>
-    <a class="nav-item" data-target="calc" data-i18n="top.nav-calc"><i class='oma oma-abacus'></i> 卡组计算</a>
-    <a class="nav-item" data-target="prophecy" data-i18n="top.nav-prophecy"><i class='oma oma-crystal-ball'></i>
+    <a class="nav-item" href="#calc" data-target="calc" data-i18n="top.nav-calc"><i class='oma oma-abacus'></i> 卡组计算</a>
+    <a class="nav-item" href="#prophecy" data-target="prophecy" data-i18n="top.nav-prophecy"><i class='oma oma-crystal-ball'></i>
       予言書(仮)</a>
-    <a class="nav-item" data-target="about" data-i18n="top.nav-about"><i class='oma oma-shushing-face'></i> 关于</a>
-    <a class="nav-item" id="toggle-theme"><i class='oma oma-sun'></i>/<i class='oma oma-crescent-moon'></i></a>
+    <a class="nav-item" href="#about" data-target="about" data-i18n="top.nav-about"><i class='oma oma-shushing-face'></i> 关于</a>
+    <button class="nav-item" id="toggle-theme" data-label="ui.theme"><i class='oma oma-sun'></i>/<i class='oma oma-crescent-moon'></i></button>
   </nav>
+  <div id="lang-switcher">
+    <button id="language-error" hidden></button>
+    <button class="lang-text" data-lang="zh" aria-label="简体中文">🇨🇳</button>
+    <button class="lang-text" data-lang="ja" aria-label="日本語">🇯🇵</button>
+    <button class="lang-text" data-lang="en" aria-label="English">🇺🇸</button>
+    <button class="lang-text" data-lang="kr" aria-label="한국어">🇰🇷</button>
+  </div>
 
   <!-- 各个页面 -->
   <div class="container">
@@ -38,35 +47,27 @@
       <p id="repo-last-updated" style="text-align: right;" class="komejirushi-text"></p>
       <div style="font-size: 0.8em; text-align: center;color:#cc8eb5;">
         <span class="decorate-with-stars">
-          左上のフラグアイコンをクリックすると言語を切り替えられます。現在対応している言語：中国語（簡体字）、日本語、英語、韓国語。
+          点击旗帜切换语言 · 旗を選ぶと言語を変更できます。
         </span><br><span class="decorate-with-stars">
-          Click the flag icon at the top left to switch languages. Currently supported languages: Simplified Chinese,
-          Japanese, English, Korean.
-        </span><br><span class="decorate-with-stars">
-          왼쪽 상단에 있는 깃발 아이콘을 클릭하면 언어를 변경할 수 있습니다. 현재 지원 언어: 중국어(간체), 일본어, 영어, 한국어.
-        </span><br><span class="decorate-with-stars">
-          点击左上角的旗帜小图标可切换语言。当前支持：简体中文、日文、英文、韩文。
+          Choose a flag to switch languages. · 깃발을 선택하면 언어가 바뀝니다.
         </span>
       </div>
       <hr>
       <div data-i18n="top.top-info">
       </div>
       <h2 data-i18n="top.h2-usage"></h2>
-      <p></p>
       <ul data-i18n="top.h2-usage-content"></ul>
-      </p>
       <br>
-      <p data-i18n="top.card-annotation-note">
-      </p>
+      <div data-i18n="top.card-annotation-note"></div>
       <h2 data-i18n="top.h2-caution"></h2>
       <div data-i18n="top.h2-caution-content"></div>
-      <h2><i class='oma oma-red-heart'></i> Acknowledgement</h2>
-      <p>
+      <h2><i class='oma oma-red-heart'></i> <span data-i18n="top.acknowledgement">Acknowledgement</span></h2>
+      <p data-i18n="top.ackPick">
         韓国語版の翻訳にご協力いただいた pick さんに感謝します。
       </p>
       <div data-i18n="top.korean-notice"></div>
       <div data-i18n="top.content-below-may-not-translated"></div>
-      <h2><i class='oma oma-megaphone'></i> 记事</h2>
+      <h2><i class='oma oma-megaphone'></i> <span data-i18n="top.changelog">记事</span></h2>
       <p><span style="font-weight: 900;">[2026-04-16]</span><br>
         また、「所持カード」ページに、IDリストのインポート機能を追加しました。<br>
         （添加了「持有卡牌」页面的卡牌 ID 列表导入功能。）
@@ -237,7 +238,7 @@
             <span data-i18n="cardmanager.import-suffix"></span>
           </div>
           <!-- 沿用旧 ID 以保持旧版 JS 兼容性，但类型改为 textarea 以支持编辑 -->
-          <textarea id="selected-ids" class="string-input-area" rows="2" data-i18n="input.placeholder"></textarea>
+          <textarea id="selected-ids" data-label="ui.input" class="string-input-area" rows="2" data-i18n="input.placeholder"></textarea>
           <p id="card-manager-error" class="error-text" style="display: none;"></p>
         </div>
       </div>
@@ -248,95 +249,90 @@
     </div>
 
 
-    <!-- 卡组计算 -->
-    <div id="calc" class="tab-content">
-      <div class="submit-result-container">
-        <p data-i18n="calc-desc-line1"></p>
-        <div class="komejirushi-text">
-          <p data-i18n="calc-desc-line2"></p>
-          <span data-i18n="calc-desc-line3"></span>
-        </div>
-      </div>
-      <div>
-        <!-- 用户输入框 -->
-        <div>
-          <textarea class="string-input-area" id="card-input" placeholder="" data-i18n="input.placeholder"
-            rows="3"></textarea>
-        </div>
-
-        <!-- 复选框：只显示五张全有的卡组 -->
-        <div style="margin: 10px 0;">
-          <label>
-            <input type="checkbox" id="calc-only-owned-all" />
-            <span data-i18n="calc.option.only-owned-all"></span>
-          </label>
-        </div>
-
-        <!-- 提交按钮 -->
-        <button id="submit-calc" class="submit-btn" data-i18n="btn.calc"></button>
-      </div>
-
-      <!-- 计算错误消息 -->
-      <p id="calc-error-invalid-input" class="error-text" style="display: none" data-i18n="calc.error.invalid-input">
-      </p>
-      <p id="calc-error-load-faliure" class="error-text" style="display: none" data-i18n="calc.error.load-failure"></p>
-
-      <!-- 计算结果区域 -->
-      <h2 data-i18n="calc-results-title"></h2>
-      <p class="komejirushi-text" data-i18n="magic-net-hint-zh">
-      </p>
-      <div id="calc-results" class="result-container">
-        <p class="result-container-text" data-i18n="calc-results-original-text"></p>
-      </div>
-    </div>
-
-
-    <!-- 予言書（仮）-->
-    <div id="prophecy" class="tab-content">
+    <section id="calc" class="tab-content calculator"></section>
+    <section id="prophecy" class="tab-content calculator">
       <div class="plain-container">
         <div class="plain-image">
-          <img src="public/images/miscs/kanryou.png" alt="予言書：完了" />
+          <img src="public/images/miscs/kanryou.png" alt="" />
         </div>
         <div class="plain-text" data-i18n="prophecy-special-note"></div>
       </div>
-      <!-- 分割线 -->
-      <hr>
-      <br>
-      <div class="submit-result-container">
-        <p data-i18n="calc-desc-line1"></p>
-        <div class="komejirushi-text">
-          <p data-i18n="prophecy-desc-line2"></p>
-          <span data-i18n="calc-desc-line3"></span>
+    </section>
+
+    <template id="calculator">
+      <form novalidate>
+        <div class="controls-row">
+          <strong data-i18n="ui.input"></strong>
+          <button type="button" class="use-selection" data-i18n="ui.useSelection"></button>
         </div>
-      </div>
-      <div>
-        <!-- 用户输入框 -->
-        <div>
-          <textarea class="string-input-area" id="prophecy-card-input" placeholder=""
-            data-i18n="input.placeholder"></textarea>
+        <textarea class="string-input-area" name="inventory" data-label="ui.input"
+                  data-i18n="input.placeholder" rows="3" spellcheck="false"></textarea>
+        <div class="controls-row">
+          <label class="only-owned">
+            <input type="checkbox" name="owned" id="calc-only-owned-all" />
+            <span data-i18n="calc.option.only-owned-all"></span>
+          </label>
+          <label>
+            <input type="checkbox" name="skills" checked />
+            <span data-i18n="ui.showSkills"></span>
+          </label>
         </div>
-
-        <!-- 提交按钮 -->
-        <button id="submit-prophecy-calc" class="submit-btn" data-i18n="btn.prophecy">预言(?)卡组</button>
+        <div class="filter-panel">
+          <div class="controls-row">
+            <fieldset>
+              <legend data-i18n="ui.colors"></legend>
+              <div class="color-options"></div>
+            </fieldset>
+            <label class="pair-limit">
+              <span data-i18n="ui.perPair"></span>
+              <input name="limit" inputmode="numeric" type="text" data-i18n="ui.unlimited" />
+            </label>
+          </div>
+          <p class="hint" data-i18n="ui.colorHint"></p>
+          <p role="alert" class="error-text color-error" hidden data-i18n="ui.colorsError"></p>
+          <fieldset class="skill-mode">
+            <legend data-i18n="ui.mode"></legend>
+            <div class="segments">
+              <label><input type="radio" name="mode" value="none" checked /><span data-i18n="ui.none"></span></label>
+              <label><input type="radio" name="mode" value="simple" /><span data-i18n="ui.simple"></span></label>
+              <label><input type="radio" name="mode" value="weighted" /><span data-i18n="ui.weighted"></span></label>
+            </div>
+          </fieldset>
+          <div class="skill-settings" hidden>
+            <p class="hint simple" data-i18n="ui.simpleHint"></p>
+            <p class="hint weighted" data-i18n="ui.weightedHint"></p>
+            <div class="skill-actions">
+              <button type="button" class="weighted" data-preset="0" data-i18n="ui.presetTraits"></button>
+              <button type="button" class="weighted" data-preset="1" data-i18n="ui.presetStats"></button>
+              <button type="button" class="reset-skills" data-i18n="ui.reset"></button>
+            </div>
+            <div class="skill-grid"></div>
+          </div>
+        </div>
+        <div class="controls-row action-row">
+          <button class="submit-btn" type="submit"></button>
+          <p class="load-state" role="status"></p>
+          <button class="retry" type="button" hidden data-i18n="ui.retry"></button>
+        </div>
+        <p class="error-text validation" role="alert" hidden></p>
+      </form>
+      <div class="result-guide">
+        <span class="missing-note"></span>
+        <div data-i18n="calc-desc-line3"></div>
       </div>
-
-      <!-- 计算错误消息 -->
-      <p id="prophecy-calc-error-invalid-input" class="error-text" style="display: none;"
-        data-i18n="calc.error.invalid-input"></p>
-      <p id="prophecy-calc-error-load-failure" class="error-text" style="display: none;"
-        data-i18n="calc.error.load-failure"></p>
-
-      <!-- 计算结果区域 -->
-      <h2 data-i18n="calc-results-title"></h2>
-      <p class="komejirushi-text" data-i18n="magic-net-hint-zh"></p>
-      <div id="prophecy-calc-results" class="result-container">
-        <p class="result-container-text" data-i18n="prophcy-results-original-text"></p>
+      <div class="result-heading controls-row">
+        <strong data-i18n="calc-results-title"></strong>
+        <span role="status" class="result-count"></span>
       </div>
-    </div>
-
+      <p class="weak-note" data-i18n="ui.weak" hidden></p>
+      <nav class="pagination" hidden></nav>
+      <div class="teams"></div>
+      <nav class="pagination" hidden></nav>
+    </template>
 
     <!-- 关于 -->
     <div id="about" class="tab-content">
+      <div data-i18n="about.credits"></div>
       <ul>
         <li>
           Emoji artwork provided by
@@ -351,18 +347,14 @@
         <li>当ページは株式会社coly『魔法使いの約束』の画像を利用しております。 該当画像の転載・配布等は禁止しております。
           ©coly</li>
       </ul>
-      <h2><i class='oma oma-balance-scale'></i> Disclaimer</h2>
-      <p data-i18n="disclaimer.text"></p>
+      <h2><i class='oma oma-balance-scale'></i> <span data-i18n="about.disclaimer">Disclaimer</span></h2>
+      <div data-i18n="disclaimer.text"></div>
 
-      <h2><i class='oma oma-postbox'></i> Contact us</h2>
-      <span data-i18n="contact-us"></span>
+      <h2><i class='oma oma-postbox'></i> <span data-i18n="about.contact">Contact us</span></h2>
+      <div data-i18n="contact-us"></div>
 
       <div data-i18n="top.content-below-may-not-translated"></div>
-      <h2><i class='oma oma-anchor'></i> Furthermore</h2>
-
-      <p>本站点将来可能增加的功能：暂无。 <del>欢迎许愿</del></p>
-
-      <h2><i class='oma oma-light-bulb'></i> Algorithm</h2>
+      <h2><i class='oma oma-light-bulb'></i> <span data-i18n="about.algorithm">Algorithm</span></h2>
 
       <p>（更新于 2026-03-07）</p>
 
@@ -499,12 +491,6 @@
   <footer class="bottom-bar text-center">
     <p>© 2025 とある名無し賢者. All rights waived.</p>
   </footer>
-  <div id="lang-switcher">
-    <span class="lang-text" data-lang="zh" style="cursor: pointer;">🇨🇳</span>
-    <span class="lang-text" data-lang="ja" style="cursor: pointer;">🇯🇵</span>
-    <span class="lang-text" data-lang="en" style="cursor: pointer;">🇺🇸</span>
-    <span class="lang-text" data-lang="kr" style="cursor: pointer;">🇰🇷</span>
-  </div>
   <script data-goatcounter="https://krkr.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 
@@ -513,8 +499,9 @@
 <script src="js/navigation.js" defer></script>
 <script src="js/lastUpdate.js" defer></script>
 <script src="js/cardManager.js" defer></script>
+<script src="js/solver.js" defer></script>
+<script src="js/results.js" defer></script>
 <script src="js/calc.js" defer></script>
-<script src="js/prophecy.js" defer></script>
 <script src="js/i18n.js" defer></script>
 <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 

@@ -1,0 +1,71 @@
+#card-list.ssr-only .silver-border {
+    display: none;
+}
+
+#card-list .picker-toggle {
+    position: relative;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    transform: none;
+    line-height: 0;
+}
+
+#card-list .picker-toggle img {
+    display: block;
+    aspect-ratio: 1;
+    object-fit: contain;
+}
+
+#card-list .selected .picker-toggle::after {
+    content: "✓";
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 1.25rem;
+    line-height: 1.25rem;
+    border-radius: 50%;
+    background: var(--highlight-main);
+    color: var(--bg-color);
+    font-size: 0.875rem;
+    font-weight: bold;
+}
+
+#selectCards :focus-visible {
+    outline: 2px solid var(--highlight-main);
+    outline-offset: 2px;
+}
+
+#selectCards button:disabled {
+    cursor: default;
+    opacity: .65;
+    box-shadow: none;
+    transform: none;
+}
+
+#card-manager-error {
+    color: var(--color-red);
+}
+
+#card-manager-error.copy-success {
+    color: var(--highlight-main);
+}
+
+#card-list > [role="status"] {
+    margin: 0.75rem;
+}
+
+@media screen and (max-width: 600px) {
+    #selectCards button:not(.picker-toggle) {
+        min-height: 2rem;
+        padding: 0.25rem 0.5rem;
+        font-size: 0.8rem;
+    }
+
+    #card-list .selected .picker-toggle::after {
+        width: 1rem;
+        line-height: 1rem;
+        font-size: 0.75rem;
+    }
+}
