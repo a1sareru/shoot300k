@@ -124,16 +124,19 @@ test("three alternatives occupy just one slot, even for weak prophecy", () => {
     assert.deepEqual(run([167, 71, 297], {predict: true}), { total: 0, rows: [], prophecy: false, weak: false });
 });
 
-test("SR card 71 matches 属性-3 and scores by category in both presets", () => {
+test("SR card 71 can complete a party but cannot match or score in either preset", () => {
     const ids = [71, 565, 825, 1004, 1214];
     assert.equal(cards[71].rarity, 3);
     assert.ok(cards[71].skills.includes("属性-3"));
     const hit = run(ids, { onlyOwned: true, mode: "simple", selected: ["属性-3"] });
-    assert.equal(hit.total, 1);
-    assert.deepEqual(hit.rows[0].best, [71]);
+    assert.equal(hit.total, 0);
+    const mixed = run(ids, { onlyOwned: true, mode: "simple", selected: ["属性-3", "休息-1"] });
+    assert.equal(mixed.total, 1);
+    assert.equal(mixed.rows[0].score, 1);
+    assert.deepEqual(mixed.rows[0].a, [71]);
     const scores = Solver.presets.map(weights =>
         run(ids, { onlyOwned: true, mode: "weighted", weights }).rows[0].score);
-    assert.deepEqual(scores, [31, 29]);
+    assert.deepEqual(scores, [25, 19]);
     assert.deepEqual(Object.keys(Solver.presets[0]), Object.keys(Solver.presets[1]));
     assert.equal(Object.keys(Solver.presets[0]).length, 19);
 });
@@ -150,7 +153,7 @@ test("rank before limiting: the second white/red row wins with 43 points", () =>
 });
 
 // Small independent fixtures exercise inventory, ties and filter interactions.
-const card = (...skills) => ({ skills });
+const card = (...skills) => ({ rarity: 4, skills });
 const index = {
     1: card("体力-1", "体力-1"), 2: card("体力-2"), 3: card("属性-1"), 4: card("unknown"),
     5: card("属性-3", "特性-2"), 6: card("属性-3"), 7: card("成功率-1"),
@@ -159,6 +162,34 @@ const index = {
 const base = { q: [1, 2, 3, 4], a: [5, 6, 7, 8], c: [1, 2], t: [7, 19] };
 const fixed = [1, 2, 3, 4];
 const mini = (ids, options, rows = [base]) => Solver.solve(rows, index, new Set(ids), options);
+
+test("fixed and candidate SR cards score zero even when borrowed or predicted", () => {
+    const pool = {
+        ...index,
+        1: {...index[1], rarity: 3, tags: [1, 2, 3]},
+        5: {...index[5], rarity: 3},
+        8: {...index[8], rarity: 3}
+    };
+    const solve = (ids, options) => Solver.solve([base], pool, new Set(ids), options);
+    const srOnly = {mode: "simple", selected: ["体力-1", "特性-2"]};
+    const weighted = {mode: "weighted", weights: {"体力-1": 5, "属性-3": 1, "特性-2": 5}};
+    for (const ids of [fixed, [2, 3, 4, 5, 6], [2, 3, 4], [2, 3]]) {
+        const predict = ids.length < 4;
+        assert.equal(solve(ids, {...srOnly, predict}).total, 0);
+        const filtered = solve(ids, {...srOnly, selected: ["属性-3"], predict});
+        assert.deepEqual(filtered.rows[0].a, [6]);
+        assert.equal(filtered.prophecy, predict);
+        const ranked = solve(ids, {...weighted, predict});
+        assert.equal(ranked.rows[0].score, 1);
+        assert.deepEqual(ranked.rows[0].best, [6]);
+        assert.deepEqual(ranked.rows[0].a, solve(ids, {predict}).rows[0].a);
+    }
+    const tied = solve([...fixed, 5, 8], weighted).rows[0];
+    assert.equal(tied.score, 0);
+    assert.deepEqual(tied.best, tied.a);
+    // An owned SR still blocks an unowned SSR from the fifth slot.
+    assert.equal(solve([...fixed, 5], {mode: "simple", selected: ["属性-3"]}).total, 0);
+});
 
 test("borrow only when no candidate is owned; never count multiple alternatives", () => {
     const alternatives = mini([1, 2, 5, 6, 7], {predict: true});
@@ -182,6 +213,25 @@ test("simple OR counts each matching key once and keeps only viable candidates",
     assert.deepEqual(hit.a, base.a);
     assert.equal(hit.score, 2);
     assert.deepEqual(mini(fixed, { mode: "simple", selected: [] }), mini(fixed));
+});
+
+test("the guide example is playable with two SSR matches for the same skill", () => {
+    const ids = [241, 906, 1070, 1079, 1003];
+    const options = {onlyOwned: true, mode: "simple", selected: ["属性-3", "特性-2"]};
+    const result = run(ids, options);
+    assert.equal(result.total, 1);
+    assert.equal(result.rows[0].score, 2);
+    assert.deepEqual(ids.filter(id => Solver.scoringSkills(cards[id]).includes("特性-2")), [906, 1070]);
+});
+
+test("distinct skills in one category count separately and a second SSR can repeat a match", () => {
+    const pool = { ...index, 1: card("特性-1", "特性-2"), 2: card("特性-2") };
+    const owned = new Set([...fixed, 6]);
+    const selected = ["特性-1", "特性-2"];
+    const weights = { "特性-1": 4, "特性-2": 5 };
+    const score = mode => Solver.solve([base], pool, owned, {mode, selected, weights}).rows[0].score;
+    assert.equal(score("simple"), 3);
+    assert.equal(score("weighted"), 4 + 5 + 5);
 });
 
 test("color and skill filters exclude groups before counting owned slots", () => {

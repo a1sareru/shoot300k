@@ -87,6 +87,11 @@
         return groups;
     }
 
+    // Trait count affects party formation, not a card's actual rarity.
+    function scoringSkills(card) {
+        return card.rarity === 4 ? card.skills : [];
+    }
+
     // A skill counts once per card, even if both slots have the same key.
     function cardScores(cards, mode, selected, weights) {
         if (mode === "none" || (mode === "simple" && !selected.length)) return null;
@@ -100,7 +105,7 @@
         }
         const scores = Object.create(null);
         for (const [id, card] of Object.entries(cards)) {
-            const keys = new Set(card.skills);
+            const keys = new Set(scoringSkills(card));
             scores[id] = 0;
             for (const key of keys) scores[id] += points.get(key) || 0;
         }
@@ -230,7 +235,7 @@
         return {length, slice};
     }
 
-    const solver = Object.freeze({ prepare, solve, presets, orderGroups, packRows, rowView });
+    const solver = Object.freeze({ prepare, solve, presets, scoringSkills, orderGroups, packRows, rowView });
     if (typeof self !== "undefined") self.Solver = solver;
     if (typeof module !== "undefined" && module.exports) module.exports = solver;
 })();

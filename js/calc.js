@@ -72,7 +72,7 @@ function setupSkillGuide() {
     });
 }
 
-// Use the Japanese category name, independent of any individual card.
+// Show the Japanese skill effect alongside the translated text.
 async function showJapaneseSkillNames() {
     if (document.documentElement.lang === "ja") return;
     let ja;
@@ -169,6 +169,7 @@ function setupCalculator(tab) {
             </label>`;
     }).join("");
     const weights = Array.from(fields.weight);
+    let availableSkills;
     const validLimit = value => !value || (/^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)));
     const validWeight = value => /^[0-5]$/.test(value);
 
@@ -225,10 +226,12 @@ function setupCalculator(tab) {
     function setMode() {
         advanced.hidden = advanced.disabled = !fields.advanced.checked;
         const mode = activeMode();
-        skillOptions.hidden = find(".skill-actions").hidden = mode === "none";
+        find(".skill-actions").hidden = mode === "none";
+        skillOptions.hidden = mode === "none" || !availableSkills;
         for (const el of form.querySelectorAll(".simple, .weighted")) {
-            el.hidden = !el.classList.contains(mode);
             const control = el.querySelector("input");
+            el.hidden = !el.classList.contains(mode) ||
+                (control && availableSkills && !availableSkills.has(control.dataset.key || control.value));
             if (control) control.disabled = el.hidden;
         }
     }
@@ -274,6 +277,7 @@ function setupCalculator(tab) {
         const scores = {};
         if (mode === "weighted") {
             for (const el of weights) {
+                if (el.disabled) continue;
                 if (!validWeight(el.value.trim())) return showError("ui.weightError", el);
                 scores[el.dataset.key] = Number(el.value);
             }
@@ -302,8 +306,19 @@ function setupCalculator(tab) {
         status("ui.loading");
         try {
             const {cards, traits, solve} = await getCalculationData();
+            // Use the whole index, including potential loans. Keep SR-only skills
+            // in the glossary, but drop obsolete choices from saved filters.
+            if (!availableSkills) {
+                availableSkills = new Set(Object.values(cards).flatMap(Solver.scoringSkills));
+                for (const el of fields.selected) {
+                    if (!availableSkills.has(el.value)) el.checked = false;
+                }
+                setMode();
+            }
             if (current !== version) return;
             if (query) {
+                // A submission can precede the first successful preload.
+                query.options.selected = query.options.selected.filter(key => availableSkills.has(key));
                 const result = await solve(query.owned, query.options);
                 if (current !== version) return;
                 state?.observer?.disconnect();

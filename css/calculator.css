@@ -262,6 +262,7 @@ html:has(.site-dialog[open]) { overflow: hidden; }
 .guide-groups dt { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 5px; font-weight: 600; }
 .guide-groups dt span { max-width: calc(100% - 27px); }
 .guide-groups dt small { font-weight: 400; font-size: 13px; color: var(--text-color); }
+.guide-groups dt small, .guide-ja { white-space: pre-line; }
 .guide-groups dt:not(:first-child) { margin-top: 8px; }
 .guide-ja { margin: 1px 0 0 27px; color: var(--muted); font-size: 12px; }
 html[lang="ja"] .guide-ja, .guide-ja:empty { display: none; }

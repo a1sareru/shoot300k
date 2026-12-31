@@ -133,7 +133,10 @@ test("a worker failure during solving replays pending queries against one backup
     };
     const {solve} = await context.getCalculationData();
     assert.deepEqual(workerIndex.traits, traits);
-    assert.deepEqual(workerIndex.cards[4], {tags: cards[4].tags, skills: cards[4].skills});
+    for (const id of [4, 71]) {
+        const {tags, skills, rarity} = cards[id];
+        assert.deepEqual(workerIndex.cards[id], {tags, skills, rarity});
+    }
     assert.equal((await solve(new Set(), {})).total, 0);
     assert.equal(log.length, 1);
     const owned = new Set([4, 5, 6, 10]);

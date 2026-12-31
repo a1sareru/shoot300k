@@ -315,8 +315,8 @@ async function createCalculator() {
     if (!worker) return fallback();
     try {
         const index = {};
-        for (const [id, {tags, skills}] of Object.entries(cards)) {
-            index[id] = {tags, skills};
+        for (const [id, {tags, skills, rarity}] of Object.entries(cards)) {
+            index[id] = {tags, skills, rarity};
         }
         await worker.request({cards: index, traits});
     } catch {

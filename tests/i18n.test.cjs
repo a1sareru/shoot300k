@@ -50,9 +50,21 @@ test("HTML labels and calculator messages have translations", () => {
 
 test("guide examples use the visible skill, sorting and preset labels", () => {
     for (const [lang, dict] of Object.entries(dictionaries)) {
-        const examples = lang === "zh" ? ["属性-3", "特性-2"] : ["体力-1", "特性-2"];
-        for (const key of examples) {
-            assert.ok(dict["guide.example"].includes(dict["skill.name." + key]), lang + " " + key);
+        for (const field of ["top.nav-selectCards", "btn.copy", "top.nav-calc"]) {
+            const label = dict[field].replace(/<[^>]+>/g, "").trim();
+            assert.ok(dict["top.h2-usage-content"].includes(label), lang + " " + field);
+        }
+        assert.match(dict["guide.eligibility"], /SSR/);
+        assert.match(dict["guide.eligibility"], /\bSR\b/);
+        assert.ok(dict["guide.eligibility"].includes(dict["guide.categories"]), lang + " skill list tab");
+        if (lang === "ja") {
+            for (const key of ["cardmanager.load-failure", "calc.error.load-failure"]) {
+                assert.ok(dict[key].includes(dict["ui.retry"]), lang + " " + key);
+            }
+        }
+        for (const [key, mentions] of [["属性-3", 1], ["特性-2", 2]]) {
+            const label = dict["skill.name." + key];
+            assert.equal(dict["guide.example"].split(label).length - 1, mentions, lang + " " + key);
         }
         for (const [section, fields] of Object.entries({
             default: ["none", "simple", "weighted"], presets: ["presetTraits", "presetStats"],
@@ -70,7 +82,7 @@ test("guide examples use the visible skill, sorting and preset labels", () => {
         assert.ok(dict["calc.no-result"].includes(dict["calc.option.only-owned-all"]), lang);
         assert.ok(dict["cardmanager.description"].includes(dict["btn.only-show-ssr"]), lang);
         assert.ok(dict["cardmanager.description"].includes(dict["btn.copy"]), lang);
-        for (const key of ["btn.prophecy", "prophecy.showResults"]) {
+        for (const key of ["btn.calc", "btn.prophecy", "prophecy.showResults", "calc.option.only-owned-all"]) {
             assert.ok(dict["prophecy-special-note"].includes(dict[key]), lang + " " + key);
         }
         assert.match(dict["guide.display"], /30/);
@@ -99,7 +111,7 @@ test("localized help keeps card lookup links and the Korean correction address",
 test("Japanese skill labels keep the rest and interaction bonuses distinct", () => {
     const ja = dictionaries.ja;
     assert.equal(ja["skill.name.成功率-1"], "成功→大成功");
-    assert.match(ja["skill.full.成功率-1"], /交流の成功が大成功に変化/);
+    assert.match(ja["skill.full.成功率-1"], /一緒に交流.*〇〇%の確率で成功を大成功にする/);
     assert.equal(ja["skill.name.休息-1"], "「休む」大成功率↑");
     assert.match(ja["skill.full.休息-1"], /休む.*大成功率/);
     assert.match(ja["skill.full.特性-2"], /一緒に交流/);
@@ -122,6 +134,35 @@ test("skill titles distinguish part start, turn start and per-turn recovery", ()
         assert.match(dict["skill.full.体力-2"], turnStart);
         assert.match(dict["skill.full.属性-3"], partStart);
         assert.match(dict["skill.full.特性-1"], partStart);
+    }
+});
+
+test("group recovery keeps the fixed threshold and both effects of participant count", () => {
+    assert.match(dictionaries.ja["skill.full.体力-4"], /^3人以上で交流すると確率でスタミナが回復。交流人数が多いほど確率と回復量が上がる$/);
+    assert.match(dictionaries.zh["skill.full.体力-4"], /^3人及以上.*有一定概率回复体力。.*人数越多.*回复概率越高.*回复量越大/);
+    assert.match(dictionaries.en["skill.full.体力-4"], /3 or more.*chance.*More participants.*chance.*amount/);
+    assert.match(dictionaries.kr["skill.full.体力-4"], /3명 이상.*확률.*많을수록.*회복 확률과 회복량/);
+});
+
+test("the Lv.5 guide distinguishes fixed values from variable effects", () => {
+    const thresholds = {zh: /低于50/, ja: /50未満/, en: /below 50/, kr: /50 미만/};
+    const fixed = {"体力-2": ["50"], "体力-4": ["3"], "属性-3": ["50", "15"], "交流效果-3": ["40"]};
+    for (const [lang, dict] of Object.entries(dictionaries)) {
+        assert.match(dict["guide.details"], /Lv\.5.*〇〇/, lang);
+        assert.doesNotMatch(dict["guide.details"], /BWiki|日本版|日服|Japanese version|일본판/i);
+        assert.match(dict["skill.full.体力-2"], thresholds[lang]);
+        assert.match(dict["skill.full.属性-3"], /SSR \+50.*SR \+15/);
+        assert.match(dict["skill.full.交流效果-3"], /40%/);
+        assert.doesNotMatch(dict["skill.full.成功率-2"], /[%％]/);
+        for (const skill of ["休息-1", "成功率-2"]) {
+            assert.match(dict["skill.full." + skill], /^SSR\s[^\n]*〇〇.*\nSR\s[^\n]*〇〇/u);
+        }
+        for (const [key, full] of Object.entries(dict)) {
+            if (!key.startsWith("skill.full.")) continue;
+            const skill = key.slice("skill.full.".length);
+            assert.deepEqual(full.match(/[0-9０-９]+/g) || [], fixed[skill] || [], lang + " " + key);
+            if (!["体力-4", "属性-3", "交流效果-3"].includes(skill)) assert.ok(full.includes("〇〇"), key);
+        }
     }
 });
 
@@ -176,7 +217,7 @@ test("the skill guide uses short and full names without extra descriptions", () 
             assert.ok(name && full, lang + " " + key);
             assert.ok(!labels.has(name), lang + " " + key);
             labels.add(name);
-            if (lang !== "zh") assert.doesNotMatch(name + full, /[0-9０-９]/);
+            if (lang !== "zh" || key !== "属性-3") assert.doesNotMatch(name, /[0-9０-９]/);
         }
     }
 });
