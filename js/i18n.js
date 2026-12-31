@@ -27,16 +27,24 @@ function translatePage() {
     document.dispatchEvent(new Event("languagechange"));
 }
 
+function getDictionary(lang) {
+    if (!dictionaries.has(lang)) {
+        dictionaries.set(lang, fetchJSON("lang/" + lang + ".json").catch(error => {
+            dictionaries.delete(lang);
+            throw error;
+        }));
+    }
+    return dictionaries.get(lang);
+}
+
 async function loadLanguage(lang) {
     const request = ++languageRequest;
     const error = document.getElementById("language-error");
     error.hidden = true;
-    if (!dictionaries.has(lang)) dictionaries.set(lang, fetchJSON("lang/" + lang + ".json"));
     let dict;
     try {
-        dict = await dictionaries.get(lang);
+        dict = await getDictionary(lang);
     } catch {
-        dictionaries.delete(lang);
         if (request !== languageRequest) return;
         error.hidden = false;
         error.textContent = getI18n("ui.retry", {}, "重试 / 再試行 / Retry / 재시도");

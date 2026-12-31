@@ -3,6 +3,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -11,7 +12,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from bwiki_client import BWikiError, Client
+from bwiki_client import API, BWikiError, Client
 from skill_index import ATTRIBUTES, build_skill_index, icon_names, skill_record
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -25,29 +26,112 @@ COUNTRIES = {"中央": 1, "北": 2, "东": 3, "西": 4, "南": 5}
 PERMANENT = {"活动卡池→普通卡池", "普通卡池"}
 SILVER_EXCEPTIONS = {129: 2, 130: 2, 131: 2, 132: 2, 133: 1, 134: 1, 177: 3, 378: 4}
 FIELDS = "编号 名 稀有度 所属角色 所属角色国别 属性 获取方式 实装活动 持有特性基础 持有特性成长 技能1类型 技能1编号 技能1效果LV5 技能2类型 技能2编号 技能2效果LV5 实装活动顺序编号".split()
+PAGE_SIZE = 80
+MODIFIED = "修改日期"
+CACHE = Path("local_bwiki_cache")
 
 
 def internal(number):
     return number if number <= 336 else number + 19
 
 
-def fetch_cards(client):
-    rows = client.ask(["卡牌" + field for field in FIELDS], page_size=80)
-    ids = client.ask([], page_size=500)
-    if not rows or len(rows) != len(ids):
-        raise ValueError("Incomplete BWiki card list")
-    cards = {}
-    for n, row in enumerate(rows, 1):
-        card = {}
-        for field in FIELDS:
-            values = row.get("卡牌" + field, [])
-            if not isinstance(values, list) or len(values) > 1:
-                raise ValueError(f"Card {n}: invalid {field}")
-            card[field] = values[0] if values else None
-        if str(card["编号"]) != str(n) or ids[n - 1]["卡牌编号"] != row["卡牌编号"]:
-            raise ValueError(f"Inconsistent card number at {n}")
-        cards[n] = card
-    return cards
+class SourceChanged(BWikiError):
+    """Do not combine printouts from different versions of the card list."""
+
+
+def version(row, n):
+    name = row.get("卡牌名")
+    dates = row.get(MODIFIED)
+    if (row.get("卡牌编号") not in ([n], [str(n)])
+            or not isinstance(name, list) or len(name) != 1 or not isinstance(name[0], str)
+            or not name[0].strip() or not isinstance(dates, list) or len(dates) != 1
+            or not isinstance(dates[0], dict) or not re.fullmatch(r"[1-9][0-9]*", str(dates[0].get("timestamp")))):
+        raise ValueError(f"Card {n}: invalid name, ID or modification date")
+    return name[0], str(dates[0]["timestamp"])
+
+
+def source_versions(client):
+    rows = client.ask(["卡牌名", MODIFIED], page_size=500)
+    if not rows:
+        raise ValueError("Empty BWiki version list")
+    return [version(row, n) for n, row in enumerate(rows, 1)]
+
+
+def checkpoint_digest(versions, cards):
+    # Bind even an incomplete prefix to the entire source, field set and schema.
+    data = [1, API, FIELDS, PAGE_SIZE, versions, cards]
+    return hashlib.sha256(json.dumps(data, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def load_checkpoint(path, versions):
+    if path is None or not path.is_file():
+        return []
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        cards = saved["cards"]
+        if (isinstance(cards, list) and 0 < len(cards) <= len(versions)
+                and saved["digest"] == checkpoint_digest(versions, cards)
+                and all(isinstance(c, dict) and c.keys() == set(FIELDS)
+                        and str(c["编号"]) == str(n) and c["名"] == versions[n - 1][0]
+                        for n, c in enumerate(cards, 1))):
+            print(f"Resuming after {len(cards)} verified cards")
+            return cards
+    except (ValueError, KeyError, TypeError):
+        pass
+    print("Checkpoint invalid or source changed, starting at card 1")
+    path.unlink()
+    return []
+
+
+def save_checkpoint(path, versions, cards):
+    # Store only normalized, allowlisted printouts, never API responses or cookies.
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    saved = {"cards": cards, "digest": checkpoint_digest(versions, cards)}
+    tmp = tempfile.NamedTemporaryFile("w", dir=path.parent, encoding="utf-8", delete=False)
+    pending = Path(tmp.name)
+    try:
+        with tmp:
+            json.dump(saved, tmp, ensure_ascii=False, separators=(",", ":"))
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        pending.replace(path)
+    finally:
+        pending.unlink(missing_ok=True)
+
+
+def fetch_cards(client, versions, root, checkpoint=None):
+    cards = load_checkpoint(checkpoint, versions)
+    characters = {r["first_name_en"]: r for r in read_csv(root / DATA / "character.csv")}
+    lookup = {r["title"]: r["id"] for r in read_csv(root / DATA / "characteristics_normal.csv")
+              if r["rarity"] == "3"}
+    silver = set(lookup.values())
+    fields = ["卡牌" + field for field in FIELDS] + [MODIFIED]
+    for page in client.ask_pages(fields, page_size=PAGE_SIZE, start=len(cards)):
+        batch = {}
+        for n, row in enumerate(page, len(cards) + 1):
+            if n > len(versions) or version(row, n) != versions[n - 1]:
+                raise SourceChanged(f"BWiki card {n} changed during import")
+            card = {}
+            for field in FIELDS:
+                values = row.get("卡牌" + field, [])
+                if (not isinstance(values, list) or len(values) > 1
+                        or (values and type(values[0]) not in (str, int))):
+                    raise ValueError(f"Card {n}: invalid {field}")
+                card[field] = values[0] if values else None
+            _, rarity = card_metadata(n, card, characters)
+            tags = set()
+            for field in ("持有特性基础", "持有特性成长"):
+                ids = trait_ids(card, field, lookup, quiet=True)
+                tags.update(silver.intersection(ids))
+            check_silver(n, rarity, tags)
+            batch[n] = card
+        build_skill_index(batch)
+        cards.extend(batch.values())
+        if checkpoint:
+            save_checkpoint(checkpoint, versions, cards)
+    if len(cards) != len(versions):
+        raise SourceChanged("Incomplete BWiki card list")
+    return dict(enumerate(cards, 1))
 
 
 def read_csv(path):
@@ -70,14 +154,27 @@ def grouped_traits(path):
     return rows, by_id
 
 
-def trait_ids(card, field, lookup):
+def card_metadata(n, card, characters):
+    actor = characters.get(card["所属角色"])
+    rarity = RARITIES.get(card["稀有度"])
+    if (not actor or not rarity or int(actor["country_id"]) != COUNTRIES.get(card["所属角色国别"])
+            or any(not isinstance(card[f], str) or not card[f].strip() for f in ("名", "获取方式"))
+            or card["属性"] not in ATTRIBUTES):
+        raise ValueError(f"Card {n}: incomplete or unknown card metadata")
+    return actor, rarity
+
+
+def trait_ids(card, field, lookup, quiet=False):
     value = card[field]
     if not isinstance(value, str) or not value:
         raise ValueError(f"Card {card['编号']}: missing {field}")
     parts = re.split(r"[/，,\s]", value.strip())
-    if "" in parts:
+    if "" in parts and not quiet:
         print(f"Card {card['编号']}: ignored empty separator in {field}")
-    return [lookup.get(part, part) for part in parts if part]
+    ids = [lookup.get(part, part) for part in parts if part]
+    if not ids or len(ids) > 4 or (RARITIES[card["稀有度"]] >= 3 and len(ids) != 4):
+        raise ValueError(f"Card {card['编号']}: incomplete {field}")
+    return ids
 
 
 def check_silver(n, rarity, tags):
@@ -106,11 +203,7 @@ def build_tables(root, stage, cards):
     permanent, conflicts = [], []
     for n, card in cards.items():
         cid = internal(n)
-        actor = characters.get(card["所属角色"])
-        rarity = RARITIES.get(card["稀有度"])
-        if (not actor or not rarity or int(actor["country_id"]) != COUNTRIES.get(card["所属角色国别"])
-                or not card["名"] or not card["获取方式"] or card["属性"] not in ATTRIBUTES):
-            raise ValueError(f"Card {n}: incomplete or unknown card metadata")
+        actor, rarity = card_metadata(n, card, characters)
         title = f"【{card['名']}】{actor['first_name']}"
         row = previous.get(cid)
         if row is None:
@@ -129,8 +222,6 @@ def build_tables(root, stage, cards):
         tags = set()
         for slot, field in enumerate(("持有特性基础", "持有特性成长")):
             ids = trait_ids(card, field, lookup)
-            if not ids or len(ids) > 4 or (rarity >= 3 and len(ids) != 4):
-                raise ValueError(f"Card {n}: incomplete {field}")
             tags.update(silver.intersection(ids))
             rows = sources[slot][1][cid]
             old_ids = [item["characteristic_id"] for item in rows]
@@ -247,9 +338,9 @@ def verify(root, stage):
                 or (cid in permanent) != card["permanent"]
                 or (card["acquisition"] in PERMANENT) != card["permanent"]):
             raise ValueError(f"Card {n}: inconsistent index")
-        for skill in card["skills"]:
+        for slot, skill in enumerate(card["skills"], 1):
             if (not skill["raw"] or not skill["key"]
-                    or skill != skill_record(skill["key"], skill["raw"], card["attribute"])):
+                    or skill != skill_record(skill["key"], skill["raw"], card["attribute"], n, slot)):
                 raise ValueError(f"Card {n}: inconsistent skill")
     for path in image_paths(len(rows), index):
         validate_png(file(path))
@@ -274,15 +365,45 @@ def publish(root, stage, dry_run):
                 if target.exists():
                     copy.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(target, copy)
+                # An interrupt may arrive immediately after a successful rename.
+                replaced.append((source, target, copy))
                 source.replace(target)
-                replaced.append((target, copy))
         except BaseException:
-            for target, copy in reversed(replaced):
+            for source, target, copy in reversed(replaced):
+                if source.exists():
+                    continue
                 if copy.exists():
                     copy.replace(target)
                 else:
-                    target.unlink()
+                    target.unlink(missing_ok=True)
             raise
+
+
+def update(root, client, *, dry_run=False, refresh_icons=False):
+    scope = "signed-in" if os.getenv("BWIKI_SESSDATA", "").strip() else "public"
+    checkpoint = None if dry_run else root / CACHE / (scope + ".json")
+    for attempt in range(2):
+        versions = source_versions(client)
+        try:
+            with tempfile.TemporaryDirectory(dir=root, prefix="tmp-bwiki-") as directory:
+                stage = Path(directory)
+                cards = fetch_cards(client, versions, root, checkpoint)
+                index = build_tables(root, stage, cards)
+                stage_icons(client, root, stage, len(cards), index, refresh_icons)
+                verify(root, stage)
+                if source_versions(client) != versions:
+                    raise SourceChanged("BWiki card list changed before publication")
+                publish(root, stage, dry_run)
+        except SourceChanged:
+            if checkpoint:
+                checkpoint.unlink(missing_ok=True)
+            if attempt:
+                raise
+            print("BWiki changed during import, retrying from card 1")
+            continue
+        if checkpoint:
+            checkpoint.unlink(missing_ok=True)
+        return
 
 
 def main():
@@ -295,14 +416,7 @@ def main():
     if args.check:
         verify(ROOT, ROOT)
         return
-    client = Client()
-    with tempfile.TemporaryDirectory(dir=ROOT) as directory:
-        stage = Path(directory)
-        cards = fetch_cards(client)
-        index = build_tables(ROOT, stage, cards)
-        stage_icons(client, ROOT, stage, len(cards), index, args.refresh_icons)
-        verify(ROOT, stage)
-        publish(ROOT, stage, args.dry_run)
+    update(ROOT, Client(), dry_run=args.dry_run, refresh_icons=args.refresh_icons)
 
 
 if __name__ == "__main__":

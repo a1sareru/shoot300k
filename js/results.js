@@ -30,7 +30,7 @@ function traitTags(tags) {
 
 function teamCard(id, state, best, candidate) {
     const card = state.cards[id];
-    const missing = state.owned.has(id) ? "" : state.options.prophecy ? "card-unowned-prophecy" : "card-unowned-calc";
+    const missing = state.owned.has(id) ? "" : state.prophecy ? "card-unowned-prophecy" : "card-unowned-calc";
     const attr = colorNames.indexOf(card.attribute);
     const attribute = attr < 0 ? undefined : ` <img class="attribute" loading="lazy"
         src="public/images/skills/Card_${colorNames[attr]}.png" alt="${getI18n(colorKeys[attr])}"> `;
@@ -43,7 +43,7 @@ function teamCard(id, state, best, candidate) {
             <figcaption>${formatCardCaption(card, id, attribute)}</figcaption>
         </figure>
         ${candidate ? "" : `<div class="team-tags">${traitTags(card.tags)}</div>`}
-        ${best ? `<span class="best">★ ${getI18n("ui.best")}</span>` : ""}
+        ${best ? `<span class="best" role="img" aria-label="${escapeHTML(getI18n("ui.best"))}">★</span>` : ""}
         <div class="card-skills">${card.skills.map(skillHTML).join("")}</div>
     </div>`;
 }
@@ -54,7 +54,8 @@ function teamHTML(row, state, rank) {
     const score = row.best.length ? getI18n(state.options.mode === "simple" ? "ui.hits" : "ui.score", row) : "";
     const fixed = row.q.map(id => teamCard(id, state, false, false)).join("");
     const choice = row.a.length > 1;
-    const candidates = row.a.map(id => teamCard(id, state, row.best.includes(id), choice)).join("");
+    const hasScoreGap = row.best.length > 0 && row.best.length < row.a.length;
+    const candidates = row.a.map(id => teamCard(id, state, hasScoreGap && row.best.includes(id), choice)).join("");
     const choices = choice ? `<div class="candidate-label">${traitTags(row.t)} <span>${getI18n("ui.candidates")}</span></div>
         <div class="team-grid candidates">${candidates}</div>` : "";
     return `<article class="result-group" data-colors="${row.c.join(",")}">
@@ -64,17 +65,36 @@ function teamHTML(row, state, rank) {
     </article>`;
 }
 
+function showResultType(tab, state) {
+    const predict = state?.options.predict;
+    const blocked = predict && !state.prophecy && state.total > 0;
+    tab.querySelector('[data-i18n="calc-results-title"]').hidden = !!predict;
+    tab.querySelector('[data-i18n="prophecy.title"]').hidden = !predict;
+    tab.querySelector(".weak-note").hidden = !state?.weak;
+    const notice = tab.querySelector(".prophecy-blocked");
+    notice.hidden = !blocked;
+    if (blocked) notice.querySelector("p").textContent = getI18n("prophecy.blocked", {total: state.total});
+    return blocked;
+}
+
 function renderPage(tab, state, goToPage) {
     state.observer?.disconnect();
     state.observer = null;
     const paged = tab.querySelector('[name="paged"]').checked;
-    const {total, rows, weak, page, options} = state;
+    const {total, rows, page, options} = state;
+    const teams = tab.querySelector(".teams");
+    const count = tab.querySelector(".result-count");
+    if (showResultType(tab, state)) {
+        count.textContent = "";
+        teams.replaceChildren();
+        for (const nav of tab.querySelectorAll(".pagination")) nav.hidden = true;
+        return;
+    }
     const size = 30;
     const pages = Math.ceil(rows.length / size);
     const offset = (page - 1) * size;
-    tab.querySelector(".result-count").textContent = getI18n(options.limit ? "ui.count" : "ui.results",
+    count.textContent = getI18n(options.limit ? "ui.count" : "ui.results",
         {count: rows.length, total});
-    tab.querySelector(".weak-note").hidden = !weak;
     for (const nav of tab.querySelectorAll(".pagination")) {
         nav.hidden = !paged || pages < 2;
         if (nav.hidden) {
@@ -87,9 +107,9 @@ function renderPage(tab, state, goToPage) {
         nav.querySelector(".prev").onclick = () => goToPage(page - 1);
         nav.querySelector(".next").onclick = () => goToPage(page + 1);
     }
-    const teams = tab.querySelector(".teams");
     if (!rows.length) {
-        teams.textContent = getI18n(options.prophecy ? "prophecy.no-result" : "calc.no-result");
+        teams.textContent = getI18n(options.onlyOwned ? "calc.no-result" :
+            options.predict ? "prophecy.no-result" : "calc.no-party");
         return;
     }
     teams.replaceChildren();

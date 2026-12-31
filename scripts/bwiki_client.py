@@ -99,17 +99,23 @@ class Client:
 
     def ask(self, fields, page_size=80):
         """Fetch all card printouts. Stop only on a confirmed empty page."""
+        return [row for page in self.ask_pages(fields, page_size) for row in page]
+
+    def ask_pages(self, fields, page_size=80, *, start=0):
+        """Yield verified pages after a prefix of `start` consecutive card IDs."""
         if not 1 <= page_size <= 500:
             raise ValueError("page_size must be between 1 and 500")
+        if not isinstance(start, int) or start < 0:
+            raise ValueError("Invalid Ask starting offset")
         names = dict.fromkeys([CARD_ID, *fields])
         columns = "".join(f"|?{field}" for field in names)
-        rows = []
-        offset = boundary = 0
+        count = offset = start
+        boundary = 0
         while True:
             # Avoid unbounded offsets. SMW's '>' can be inclusive, so allow
             # exactly one overlapping row at the start of a new ID range.
             if offset >= MAX_OFFSET:
-                boundary = len(rows)
+                boundary = count
                 offset = 0
             condition = f"[[{CARD_ID}::>{boundary}]]" if boundary else ""
             query = (f"[[分类:卡牌]]{condition}{columns}|sort={CARD_ID}"
@@ -122,10 +128,11 @@ class Client:
                 raise BWikiError(f"Too many Ask results at offset {offset}")
             cursor = payload.get("query-continue-offset")
             if not result:
-                if not rows or cursor is not None:
+                if not count or cursor is not None:
                     raise BWikiError(f"Unexpected empty Ask page at offset {offset}")
-                return rows
+                return
 
+            page = []
             for index, item in enumerate(result.values()):
                 fields_by_name = item.get("printouts") if isinstance(item, dict) else None
                 if (not isinstance(fields_by_name, dict)
@@ -137,9 +144,10 @@ class Client:
                 number = int(values[0])
                 if boundary and not offset and not index and number == boundary:
                     continue
-                if number != len(rows) + 1:
-                    raise BWikiError(f"Expected card {len(rows) + 1}, got {number}")
-                rows.append(fields_by_name)
+                if number != count + 1:
+                    raise BWikiError(f"Expected card {count + 1}, got {number}")
+                page.append(fields_by_name)
+                count += 1
 
             # Short pages can be server-capped. Probe the following page even
             # without a continuation marker rather than publishing a prefix.
@@ -147,6 +155,8 @@ class Client:
             if cursor is not None and str(cursor) != str(next_offset):
                 raise BWikiError(f"Unexpected Ask continuation at offset {offset}")
             offset = next_offset
+            if page:
+                yield page
 
     def imageinfo(self, names):
         """Resolve original PNG metadata in batches of up to 50 file titles."""

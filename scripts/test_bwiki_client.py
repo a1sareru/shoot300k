@@ -59,6 +59,24 @@ class BWikiTest(unittest.TestCase):
         self.assertEqual(self.clock.sleep.call_count, 3)
         self.clock.sleep.assert_called_with(1.1)
 
+    def test_resume_starts_after_verified_rows_and_probes_end(self):
+        self.get.side_effect = [cards(81, cursor=81), cards()]
+        self.assertEqual([page[0][wiki.CARD_ID] for page in self.client.ask_pages([], start=80)], [[81]])
+        self.assertTrue(self.get.call_args_list[0].kwargs["params"]["query"].endswith("offset=80"))
+        self.get.side_effect = [cards()]
+        self.assertEqual(list(self.client.ask_pages([], start=81)), [])
+        self.get.side_effect = [cards(81, 83), cards(81, cursor=82)]
+        for _ in range(2):
+            with self.assertRaises(wiki.BWikiError):
+                next(self.client.ask_pages([], start=80))
+
+    @patch.object(wiki, "MAX_OFFSET", 2)
+    def test_resume_above_offset_limit_uses_id_boundary(self):
+        self.get.side_effect = [cards(4), cards(5), cards()]
+        pages = list(self.client.ask_pages([], start=4))
+        self.assertEqual([page[0][wiki.CARD_ID] for page in pages], [[5]])
+        self.assertIn("[[卡牌编号::>4]]", self.get.call_args_list[0].kwargs["params"]["query"])
+
     @patch.object(wiki, "MAX_OFFSET", 2)
     def test_offset_cap_restarts_on_number_boundary(self):
         for boundary in (cards(2, 3, cursor=2), cards(3)):

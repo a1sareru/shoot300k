@@ -16,7 +16,7 @@ _EPISODE = r"一定の確率で、(?P<turns>[0-9]+)ターン(?:の間|間)の?"
 # different effect. The Wiki's type/number remains the key used for scoring.
 _EFFECTS = {
     "体力-1": r"毎ターンのスタミナ回復量が\+(?P<value>[0-9]+)",
-    "体力-2": r"ターン終了時、一定の確率でメインキャラのスタミナ\+(?P<value>[0-9]+)",
+    "体力-2": r"ターン(?:開始|終了)時、一定の確率でメインキャラのスタミナ\+(?P<value>[0-9]+)",
     "体力-4": r"(?P<people>[0-9]+)人以上で交流すると確率でスタミナが回復。交流人数が多いほど確率と回復量が上がる",
     "属性-1": "一定の確率で、" + _STAT + "(?:の獲得時に|獲得時の)" + _BONUS + "のボーナスがつく",
     "属性-2": "一定の確率で、全パラメータの獲得時に" + _BONUS + "のボーナスがつく",
@@ -87,16 +87,21 @@ def _skill(card_id: int, card: dict, slot: int, attribute: str) -> dict:
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError(f"Card {card_id} {prefix} 缺少 LV5 效果")
 
-    return skill_record(f"{kind.strip()}-{number}", raw, attribute)
+    return skill_record(f"{kind.strip()}-{number}", raw, attribute, card_id, slot)
 
 
-def skill_record(key: str, raw: str, attribute: str) -> dict:
+def skill_record(key: str, raw: str, attribute: str, card_id: int, slot: int) -> dict:
     """Derive effect, icon and review flag from the stored Wiki fields."""
     effect = parse_effect(raw)
     icon = skill_icon_name(key, attribute)
     skill = {"key": key, "icon": icon, "raw": raw, "effect": effect}
+    # The Widget's type and number identify the skill. Some hidden Japanese
+    # fields still use the old turn-end wording. Preserve them for comparison.
+    if key == effect["kind"] == "体力-2" and "ターン終了時" in raw:
+        skill["example"] = raw.replace("ターン終了時", "ターン開始時", 1)
     # Keep the two sources distinguishable even when Wiki metadata conflicts.
-    if not icon or effect["kind"] != key or effect.get("target", attribute) != attribute:
+    if (not icon or effect["kind"] != key or effect.get("target", attribute) != attribute
+            or (card_id, slot) == (1466, 1)):  # Pending in-game confirmation of the episode type.
         skill["unverified"] = True
     return skill
 

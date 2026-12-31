@@ -86,7 +86,7 @@
     --color-red: #ffa5a2;
 }
 
-/* 基础重置 */
+/* Base reset */
 * {
     margin: 0;
     padding: 0;
@@ -112,13 +112,13 @@ body {
 }
 
 p {
-    /* 段落间距设置为16px */
+    /* Default paragraph spacing */
     margin-bottom: 16px;
 }
 
 @media (max-width: 600px) {
     p {
-        /* 在较小的屏幕上减少段落间距 */
+        /* Reduce paragraph spacing on small screens. */
         margin-bottom: 8px;
     }
 }
@@ -128,27 +128,27 @@ del {
 }
 
 .my-links {
-    /* 允许长单词或连续字符换行 */
+    /* Allow breaks in long words and unbroken strings. */
     word-break: break-word;
 
-    /* 兼容性更好 */
+    /* Fallback for browsers that ignore word-break. */
     overflow-wrap: break-word;
 
-    /* 适中的亮蓝色 */
+    /* Default link color */
     color: var(--link-color);
 
-    /* 取消下划线 */
+    /* Hide the underline until the user hovers. */
     text-decoration: none;
 
-    /* 平滑颜色过渡 */
+    /* Ease the transition between link colors. */
     transition: color 0.3s ease-in-out;
 }
 
 .my-links:hover {
-    /* 悬停时加深蓝色 */
+    /* Use the theme's hover color. */
     color: var(--link-hover);
 
-    /* 仅在悬停时显示下划线 */
+    /* Underline links on hover. */
     text-decoration: underline;
 }
 
@@ -204,7 +204,7 @@ h2 {
     }
 }
 
-/* h3 - 比 h2 略小，但仍有一定的强调 */
+/* Section headings */
 h3 {
     font-size: 20px;
     color: var(--h3-text);
@@ -217,7 +217,7 @@ h3 {
 }
 
 
-/* h4 - 比 h3 更小，适合作为小标题 */
+/* Subheadings */
 h4 {
     font-size: 18px;
     color: var(--h4-text);
@@ -228,7 +228,7 @@ h4 {
     padding: 4px 0;
 }
 
-/* h5 - 最小的标题，适合辅助信息 */
+/* Headings for supporting information */
 h5 {
     font-size: 16px;
     color: var(--h5-text);
@@ -239,7 +239,7 @@ h5 {
     padding: 3px 0;
 }
 
-/* 移动端适配 */
+/* Mobile heading sizes */
 @media (max-width: 600px) {
     h3 {
         font-size: 18px;
@@ -261,7 +261,7 @@ h5 {
     }
 }
 
-/* spoiler样式 */
+/* Spoiler text */
 .spoiler {
     color: #3f3f3f;
     background-color: #3f3f3f;
@@ -271,7 +271,7 @@ h5 {
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
     cursor: pointer;
 
-    /* 防止文字被选择 */
+    /* Prevent text selection. */
     user-select: none;
 }
 
@@ -281,7 +281,7 @@ h5 {
 }
 
 
-/* 顶部导航栏 */
+/* Top navigation bar */
 .navbar {
     position: fixed;
     top: 0;
@@ -297,7 +297,7 @@ h5 {
     z-index: 1000;
 }
 
-/* 导航栏选项 */
+/* Navigation links */
 .nav-item {
     user-select: none;
     cursor: pointer;
@@ -330,9 +330,8 @@ h5 {
         padding: 8px 10px;
         text-align: center;
         font-size: 10px;
-        flex-grow: 1;
-        width: 32%;
-        /* 使每个导航项填满一半的导航栏宽度 */
+        flex: 1;
+        white-space: nowrap;
     }
 }
 
@@ -340,7 +339,7 @@ h5 {
     max-width: 960px;
     margin: 20px auto 20px;
 
-    /* 确保底部有间距 */
+    /* Leave space around the content. */
     padding: 20px;
     background: var(--container-bg);
     box-shadow: 0 2px 5px #0000001a;
@@ -351,7 +350,7 @@ h5 {
 
 @media (max-width: 600px) {
     .container {
-        /* 增加顶部边距以适应展开的导航栏，更小的左右边距 */
+        /* Allow room for the expanded navigation bar and narrow the side margins. */
         margin: 50px 0 0 0;
         padding: 14px;
         font-size: 95%;
@@ -383,7 +382,7 @@ h5 {
     }
 }
 
-/* 各部分内容 */
+/* Page sections */
 .tab-content {
     display: none;
     animation: fadeIn 0.2s ease-in;
@@ -413,7 +412,7 @@ h5 {
 }
 
 
-/* 卡牌列表区域样式 */
+/* Card list */
 #card-list {
     display: flex;
     flex-wrap: wrap;
@@ -473,7 +472,7 @@ h5 {
 }
 
 
-/* 边框样式 */
+/* Rarity borders */
 .gold-border {
     border: 3px solid gold;
 }
@@ -482,13 +481,13 @@ h5 {
     border: 3px solid silver;
 }
 
-/* 选中效果 */
+/* Highlight selected cards. */
 .card.selected {
     transform: scale(1.02);
     box-shadow: 0 0 5px #0000008b;
 }
 
-/* 只有选中时显示背景 */
+/* Apply rarity backgrounds only to selected cards. */
 .card.selected.silver-border {
     background: linear-gradient(135deg, var(--rarity-3-color-a), var(--rarity-3-color-b));
 }
@@ -497,7 +496,7 @@ h5 {
     background: linear-gradient(135deg, var(--rarity-4-color-a), var(--rarity-4-color-b));
 }
 
-/* 图片与文字（figure） */
+/* Card image and caption */
 figure {
     display: flex;
     flex-direction: column;
@@ -544,7 +543,7 @@ figure figcaption {
         border: 0px;
     }
 
-    /* 只显示图片：隐藏文字与标识（caption 和 banner） */
+    /* Hide the caption and banner in image-only mode. */
     .card figure>figcaption {
         display: none !important;
     }
@@ -553,14 +552,14 @@ figure figcaption {
         display: none !important;
     }
 
-    /* 取消 hover 效果（移动端也兜底） */
+    /* Disable hover effects, including on touchscreens. */
     .card:hover {
         transform: none !important;
         box-shadow: none !important;
         background: var(--card-bg) !important;
     }
 
-    /* 非选中：加黑色遮罩；选中：移除遮罩 */
+    /* Dim unselected cards and remove the overlay on selection. */
     .card img {
         transition: filter 0.2s ease !important;
         display: block;
@@ -591,7 +590,7 @@ figure figcaption {
     }
 }
 
-/* 按钮样式 */
+/* Buttons */
 button {
     background-color: var(--button-bg);
     color: var(--navbar-text);
@@ -637,7 +636,7 @@ button:hover {
     background-color: var(--submit-btn-hover);
 }
 
-/* 复制按钮样式 */
+/* Copy button */
 .copy-btn {
     background-color: #2196F3;
 }
@@ -650,11 +649,7 @@ button:hover {
     margin-bottom: 25px;
 }
 
-#card-manager-description {
-    margin-bottom: 5px;
-    line-height: 1.2em;
-    padding: 5px;
-}
+#card-manager-description ol { margin: 0; padding-left: 1.5em; }
 
 @media screen and (max-width: 600px) {
     .selectCards-header {
@@ -662,34 +657,34 @@ button:hover {
     }
 }
 
-/* 卡牌列表滚动容器 */
+/* Scrollable card list */
 .selectCards-scrollable {
-    /* 确保不会遮住 footer */
+    /* Leave room for the footer. */
     height: 50vh;
     padding-bottom: 120px;
     overflow-y: auto;
 
-    /* iOS 惯性滚动 */
+    /* Momentum scrolling on iOS */
     -webkit-overflow-scrolling: touch;
 
-    /* 阻止滚出时把外层也带着滚 */
+    /* Keep the page still when the list reaches either end. */
     overscroll-behavior: contain;
 
-    /* 明确允许纵向手势 */
+    /* Allow vertical swipes. */
     touch-action: pan-y;
 
-    /* 淡灰色背景，柔和过渡 */
+    /* Card list background */
     background: var(--select-cards-scrollable-bg);
 
-    /* 让边角更柔和 */
+    /* Round the corners. */
     border-radius: 8px;
 
     margin: 15px;
 
-    /* 🚀 添加“内嵌”视觉效果 */
-    /* 内阴影 */
+    /* Give the list a recessed appearance. */
+    /* Inset shadow */
     box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.1);
-    /* 轻微的边框，让它有层次感 */
+    /* A subtle border separates the list from the page. */
     border: 1px solid var(--select-cards-scrollable-border);
 }
 
@@ -704,34 +699,34 @@ button:hover {
     flex-wrap: wrap;
     justify-content: center;
 
-    /* 避免被 `card-list` 遮挡 */
+    /* Keep the selected IDs above the card list. */
     position: relative;
 
-    /* 轻微灰色背景，柔和视觉 */
+    /* Selected IDs background */
     background-color: var(--select-ids-bg);
 
-    /* 轻微边框 */
+    /* Subtle border */
     border: 1px solid var(--select-ids-border);
 
-    /* 圆角边框 */
+    /* Rounded corners */
     border-radius: 6px;
 
-    /* 适当的内边距 */
+    /* Inner spacing */
     padding: 8px 12px;
 
-    /* 允许换行 */
+    /* Preserve line breaks and allow wrapping. */
     white-space: pre-wrap;
 
-    /* 遇到长单词换行 */
+    /* Wrap long strings of IDs. */
     word-break: break-word;
 
-    /* 设置框的固定高度，防止内容过少时太小 */
+    /* Keep the field height stable even when few cards are selected. */
     height: 70px;
 
-    /* 超出时可以滚动 */
+    /* Scroll longer selections. */
     overflow-y: auto;
 
-    /* 确保它是块级元素 */
+    /* Lay out the field as a block. */
     display: block;
 
 }
@@ -746,7 +741,7 @@ button:hover {
 
 }
 
-/* 居中提交区域 */
+/* Center the submission area. */
 .submit-result-container {
     width: 90%;
     margin: 0 auto;
@@ -766,7 +761,7 @@ button:hover {
     border-radius: 5px;
     font-size: 14px;
 
-    /* 禁止用户调整大小 */
+    /* Disable manual resizing. */
     resize: none;
 }
 
@@ -802,7 +797,7 @@ textarea {
     color: red;
 }
 
-/* 统一卡片图片样式 */
+/* Shared card image styles */
 .card-img {
     width: 80px;
     height: auto;
@@ -812,12 +807,12 @@ textarea {
     z-index: 3;
 }
 
-/* 3星卡片（渐变淡银色） */
+/* Silver gradient for three-star cards */
 .rarity-3 {
     background: linear-gradient(135deg, var(--rarity-3-color-a), var(--rarity-3-color-b));
 }
 
-/* 4星卡片（渐变淡金色） */
+/* Gold gradient for four-star cards */
 .rarity-4 {
     /* background: linear-gradient(135deg, var(--container-bg)9e171, #fdd99171); */
     background: linear-gradient(135deg, var(--rarity-4-color-a), var(--rarity-4-color-b));
@@ -827,12 +822,12 @@ textarea {
 .plain-container {
     display: flex;
 
-    /* 确保在小屏幕时元素换行 */
+    /* Allow wrapping on small screens. */
     flex-wrap: wrap;
 
     align-items: center;
 
-    /* 给图片和文字之间添加间距 */
+    /* Space between the image and text */
     gap: 20px;
 }
 
@@ -842,53 +837,53 @@ textarea {
 }
 
 .plain-text {
-    /* 文字部分占据剩余空间 */
+    /* Let the text fill the remaining width. */
     flex: 1;
 }
 
 @media (max-width: 600px) {
     .plain-container {
-        /* 小屏幕时改为纵向排列 */
+        /* Stack the image and text on small screens. */
         flex-direction: column;
         align-items: center;
         font-size: 0.8em;
     }
 }
 
-/* 设置外层列表的基本缩进 */
+/* Base list indentation */
 ul,
 ol {
-    /* 为所有列表（ul 和 ol）设置左缩进 */
+    /* Indent both ordered and unordered lists. */
     margin-left: 20px;
 
-    /* 为所有列表设置内边距，确保内容不会与边界重叠 */
+    /* Leave room for list markers. */
     padding-left: 20px;
 }
 
-/* 设置列表项的样式 */
+/* List items */
 li {
-    /* 每个列表项之间的间距 */
+    /* Spacing between items */
     margin-bottom: 8px;
 }
 
-/* 处理嵌套列表，递归缩进 */
+/* Nested list indentation */
 ul ul,
 ol ol {
-    /* 每层嵌套增加左边缩进 */
+    /* Increase the left margin at each level. */
     margin-left: 20px;
 
-    /* 每层嵌套增加内边距 */
+    /* Leave room for nested markers. */
     padding-left: 20px;
 }
 
-/* 递归嵌套时可设置不同的符号 */
+/* Nested list markers */
 ul ul {
-    /* 第二层列表使用圆圈符号 */
+    /* Use circles for nested bullet points. */
     list-style-type: circle;
 }
 
 ol ol {
-    /* 第二层有序列表使用字母符号 */
+    /* Use lowercase letters for nested ordered lists. */
     list-style-type: lower-alpha;
 }
 
@@ -905,7 +900,7 @@ hr {
     vertical-align: -0.2em !important;
 }
 
-/* 语言和主题 */
+/* Language and theme controls */
 #view-options, .language-list {
     display: flex;
     flex-direction: column;
@@ -995,36 +990,67 @@ hr {
     color: var(--color-red);
 }
 
-/* top decorations */
-.decorate-with-stars {
-    position: relative;
-    padding: 0 12px;
-    /* 给左右星星留空间 */
-    display: inline-block;
-    /* 保证伪元素定位正常 */
+/* Home */
+.home-note {
+    margin-block: 14px;
+    padding: 8px 12px;
+    border-inline-start: 3px solid var(--highlight-main);
+    background: var(--h2-bg);
+    line-height: 1.6;
+    font-size: 0.95em;
 }
-
-.decorate-with-stars::before,
-.decorate-with-stars::after {
+.home-tools {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.home-tools p { margin: 0; text-align: right; }
+#open-about {
+    flex: none;
+    min-height: 34px;
+    margin: 0;
+    padding: 4px 10px;
+    border: 1px solid var(--header-border-bottom);
+    border-radius: 7px;
+    background: var(--container-bg);
+    color: var(--highlight-main);
+    font: inherit;
+    font-size: 14px;
+}
+#open-about:hover { background: var(--h2-bg); box-shadow: none; transform: none; }
+#algorithm { scroll-margin-top: 82px; overflow-wrap: anywhere; }
+.home-section > summary { cursor: pointer; list-style: none; }
+.home-section > summary::-webkit-details-marker { display: none; }
+.home-section > summary h2 { display: flex; align-items: center; gap: 0.35em; }
+.home-section > summary h2::after {
     content: "";
-    position: absolute;
-    top: 50%;
-    width: 10px;
-    /* 星星宽度 */
-    height: 10px;
-    /* 星星高度 */
-    background-image: url("openmoji-svg-color/2B50.svg");
-    background-size: contain;
-    background-repeat: no-repeat;
-    transform: translateY(-50%);
+    width: 8px;
+    height: 8px;
+    margin: -4px 6px 0 auto;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    opacity: 0.6;
+    transform: rotate(45deg);
 }
-
-.decorate-with-stars::before {
-    left: 0;
-    /* 左边星星 */
+.home-section[open] > summary h2::after { transform: rotate(225deg); margin-top: 4px; }
+#algorithm mjx-container[display] { overflow-x: auto; overflow-y: hidden; }
+.site-dialog header > strong { font-size: 16px; color: var(--accent); }
+#about h2 {
+    margin: 0 0 6px;
+    font-size: 16px;
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+    text-shadow: none;
 }
-
-.decorate-with-stars::after {
-    right: 0;
-    /* 右边星星 */
+#about .language-hints {
+    margin: 12px 0;
+    color: var(--muted);
+    font-size: 13px;
 }
+#about .language-hints p { margin: 3px 0; }
+#about .language-hints, #about h2 { border-top: 1px solid var(--line); padding-top: 12px; }
+#about .my-links { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }

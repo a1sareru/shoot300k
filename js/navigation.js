@@ -11,7 +11,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         localStorage.setItem("activeTab", target);
         if (target === "selectCards") loadCards();
-        if (target === "calc" || target === "prophecy") {
+        if (target === "calc") {
             document.getElementById(target).dispatchEvent(new Event("preload"));
         }
     }
@@ -23,5 +23,28 @@ document.addEventListener("DOMContentLoaded", () => {
             window.scrollTo(0, 0);
         });
     }
-    activate(links.find(item => item.dataset.target === localStorage.getItem("activeTab")) || links[0]);
+    const saved = localStorage.getItem("activeTab");
+    const target = saved === "prophecy" ? "calc" : saved;
+    activate(links.find(item => item.dataset.target === target) || links[0]);
+
+    for (const button of document.querySelectorAll(".open-dialog")) {
+        const dialog = document.getElementById(button.getAttribute("aria-controls"));
+        button.addEventListener("click", () => {
+            dialog.showModal();
+            dialog.querySelector(".guide-body").scrollTop = 0;
+        });
+        dialog.addEventListener("click", event => {
+            if (event.target === dialog) dialog.close();
+        });
+    }
+
+    // The link in the translated text is replaced on language changes.
+    document.getElementById("topPage").addEventListener("click", event => {
+        if (!event.target.closest('a[href="#algorithm"]')) return;
+        event.preventDefault();
+        const algorithm = document.getElementById("algorithm");
+        algorithm.open = true;
+        algorithm.querySelector("summary").focus({preventScroll: true});
+        algorithm.scrollIntoView();
+    });
 });

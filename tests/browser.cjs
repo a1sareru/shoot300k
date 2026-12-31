@@ -14,6 +14,7 @@ const root = path.resolve(__dirname, "..");
 const solutions = fs.realpathSync(process.env.SOLUTIONS_DIR || path.join(root, "solutions"));
 const indexPath = "/public/data/card_index.json";
 const solutionPath = "/solutions/full_solution.json";
+const workerPath = "/js/generate.js";
 const cards = require(path.join(root, indexPath));
 const corrections = "10,249,732,1214,1643";
 const selected = "1643,1214,732,249,10";
@@ -68,7 +69,7 @@ async function session(browser, mobile) {
     page.on("response", response => {
         if (response.status() === 404) errors.push("Missing asset " + response.url());
     });
-    await page.route("**/*", async route => {
+    await page.context().route("**/*", async route => {
         const {origin: host, pathname} = new URL(route.request().url());
         if (host !== origin) return route.abort();
         requests.push(pathname);
@@ -104,7 +105,73 @@ async function session(browser, mobile) {
     await ready(mobile ? "en" : "kr");
     await find("#repo-last-updated").filter({hasText: "2026-12-29"}).waitFor();
     assert.deepEqual(requests.filter(name => name.startsWith("/solutions/")), []);
+    assert.equal(count(workerPath), 0);
     return {page, find, count, click, tab, ready, language, width, done, fail, pause};
+}
+
+async function home(browser, mobile) {
+    const {page, find, click, ready, language, width, done} = await session(browser, mobile);
+    const about = find("dialog#about");
+    const notes = find("#topPage > details#notes");
+    const algorithm = find("#topPage > details#algorithm:last-child");
+    assert.deepEqual(await find(".nav-item").evaluateAll(items => items.map(el => el.dataset.target)),
+        ["topPage", "selectCards", "calc"]);
+    assert.equal(await find(".tab-content").count(), 3);
+    assert.equal(await find("#topPage .language-hints").count(), 0);
+    assert.equal((await algorithm.locator("summary h2").textContent()).trim(), "Algorithm");
+    assert.equal((await notes.locator("summary h2").textContent()).trim(), "记事");
+    assert.ok(await notes.locator("p").first().isHidden());
+    await notes.locator("summary").click();
+    assert.ok(await notes.locator("p").first().isVisible());
+    assert.ok(await algorithm.locator("h3").first().isHidden());
+    await notes.locator("summary").click();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert.equal(await find("h2").filter({hasText: /Furthermore|站点导航|Contact us/}).count(), 0);
+    for (const lang of ["zh", "ja", "en", "kr"]) {
+        await language(lang);
+        const dict = require(path.join(root, "lang", lang + ".json"));
+        assert.ok(await find('[data-i18n="top.image-notice"]').textContent().then(text => text.includes("coly")));
+        assert.equal(await find('[data-i18n="top.h2-caution-content"] hr').count(), 0);
+        assert.equal(await find('[data-i18n="top.h2-caution-content"] .oma-woman-bowing').count(), 0);
+        assert.equal(await find('[data-i18n="top.h2-caution-content"] .oma-heart-hands').count(), 1);
+        const open = find("#topPage #open-about");
+        assert.equal((await open.textContent()).trim(), dict["top.about"].replace(/<[^>]+>/g, "").trim());
+        await open.click();
+        assert.ok(await about.evaluate(el => el.matches(":modal")));
+        assert.equal(await about.locator("h2").first().textContent(), dict["about.credits"]);
+        assert.equal(await about.locator("h2").last().textContent(), dict["about.disclaimer"]);
+        assert.match(await about.locator(".guide-body > :first-child").textContent(), /^Contact: /);
+        const mail = about.locator('a[href^="mailto:"]');
+        assert.ok(await mail.isVisible());
+        assert.equal(await about.locator(".language-hints [lang]").count(), 4);
+        const koreanHint = about.locator('.language-hints p[lang="ko"]');
+        assert.equal(await koreanHint.locator("br").count(), 0);
+        assert.match(await koreanHint.textContent(), /지구본.*기계 번역.*이메일/);
+        assert.ok(await about.locator('a[href="https://openmoji.org"]').isVisible());
+        assert.ok(await about.locator('[data-i18n="disclaimer.text"] p').count() >= 2);
+        assert.ok(await about.locator(".guide-body").evaluate(el => {
+            if (el.scrollTop || el.scrollWidth > el.clientWidth + 1) return false;
+            el.scrollTop = el.scrollHeight;
+            return true;
+        }));
+        if (mobile) await about.locator("form button").tap();
+        else await page.keyboard.press("Escape");
+        assert.ok(await about.isHidden());
+        await click('#topPage a[href="#algorithm"]');
+        assert.ok(await algorithm.locator("h3").first().isVisible());
+        assert.ok(await notes.locator("p").first().isHidden());
+        await width(lang + " algorithm");
+        await algorithm.locator("summary").click();
+        assert.ok(await algorithm.locator("h3").first().isHidden());
+    }
+    await page.evaluate(() => localStorage.setItem("activeTab", "about"));
+    await page.reload();
+    await ready("kr");
+    assert.ok(await find("#topPage").isVisible());
+    assert.ok(await about.isHidden());
+    assert.equal(await page.evaluate(() => localStorage.getItem("activeTab")), "topPage");
+    await done();
+    console.log((mobile ? "Mobile" : "Desktop") + ": home, About and Algorithm passed");
 }
 
 async function skillHelp(browser, mobile) {
@@ -115,7 +182,7 @@ async function skillHelp(browser, mobile) {
         assert.equal(await notice.isVisible(), lang === "kr");
         if (lang === "kr") {
             assert.match(await notice.textContent(), /기계 번역/);
-            const mail = await find('#about [data-i18n="contact-us"] a[href^="mailto:"]').getAttribute("href");
+            const mail = await find('#about a[href^="mailto:"]').getAttribute("href");
             assert.equal(await notice.locator("a").getAttribute("href"), mail);
         }
     }
@@ -153,107 +220,197 @@ async function skillHelp(browser, mobile) {
     assert.notEqual(await find("html").getAttribute("data-theme"), theme);
     await click("#toggle-theme");
     assert.equal(await find("html").getAttribute("data-theme"), theme);
-    for (const id of ["calc", "prophecy"]) {
-        await tab(id);
-        const trigger = find(`#${id} .open-guide`);
-        const mode = value => click(`#${id} [name=mode][value="${value}"]`);
-        assert.ok(await trigger.isVisible());
+    await tab("calc");
+    const displayOptions = find('#calc .filter-panel .display-options input[type="checkbox"]');
+    assert.deepEqual(await displayOptions.evaluateAll(items => items.map(el => el.name)), ["owned", "skills", "paged"]);
+    assert.equal(await find("#calc .display-options input:checked").count(), 0);
+    const trigger = find("#calc .inventory-line .open-guide");
+    const shortcut = find("#calc .advanced-toggle .open-guide");
+    assert.equal(await find('#calc [data-i18n="guide.open"]').count(), 1);
+    assert.equal(await shortcut.innerText(), "?");
+    const advanced = find("#calc [name=advanced]");
+    assert.ok(!await advanced.isChecked());
+    assert.ok(await find("#advanced-controls").isHidden());
+    const resetHelp = guide.locator('[data-i18n="guide.reset"]');
+    const usage = guide.locator("#usage-tab");
+    const skills = guide.locator("#skills-tab");
+    const close = guide.locator("form button");
+    const summary = name => guide.locator(`summary[data-i18n="guide.${name}Title"]`);
+    const mode = value => click(`#calc [name=mode][value="${value}"]`);
+    assert.ok(await trigger.isVisible());
+    await trigger.click();
+    assert.equal(await guide.locator("#calc-tab").getAttribute("aria-selected"), "true");
+    await close.click();
+    await shortcut.click();
+    assert.ok(!await advanced.isChecked());
+    assert.ok(await guide.locator('strong[data-mode="none"]').isVisible());
+    assert.equal(await usage.getAttribute("aria-selected"), "true");
+    await summary("fifth").click();
+    assert.ok(await guide.locator('[data-i18n="guide.candidates"]').isVisible());
+    assert.ok(await guide.locator('[data-i18n="guide.fifth"]').isHidden());
+    await summary("display").click();
+    assert.ok(await resetHelp.isHidden());
+    await summary("limit").click();
+    assert.ok(await guide.locator('[data-i18n="guide.limit"]').isVisible());
+    await usage.focus();
+    await page.keyboard.press("ArrowRight");
+    assert.equal(await skills.getAttribute("aria-selected"), "true");
+    assert.ok(await skills.evaluate(el => el === document.activeElement));
+    await page.keyboard.press("ArrowLeft");
+    assert.equal(await usage.getAttribute("aria-selected"), "true");
+    await close.click();
+    const inventory = find(`#calc [name=inventory]`);
+    await inventory.fill(corrections);
+    await advanced.check();
+    await mode("simple");
+    const selectedSkill = find(`#calc [name=selected][value="属性-3"]`);
+    const options = find(`#calc .skill-options`);
+    await checkIcons(options.locator("label:visible img"));
+    assert.ok(await options.evaluate(el => {
+        const widths = [...el.querySelectorAll("label:not([hidden])")].map(label => label.offsetWidth);
+        return new Set(widths).size > 1 && el.scrollWidth <= el.clientWidth + 1;
+    }), "skill labels should wrap at their natural widths");
+    await options.locator('label:has([value="属性-3"]) img').click();
+    assert.ok(await selectedSkill.isChecked());
+    for (const lang of ["zh", "ja", "en", "kr"]) {
+        await language(lang);
+        const dict = require(path.join(root, "lang", lang + ".json"));
+        assert.ok(await find("#calc .filter-panel").evaluate(panel => {
+            const bounds = panel.getBoundingClientRect();
+            return [...panel.querySelectorAll(".display-options label")].every(label => {
+                const box = label.getBoundingClientRect();
+                return box.width > 0 && box.left >= bounds.left && box.right <= bounds.right &&
+                    box.top >= bounds.top && box.bottom <= bounds.bottom;
+            });
+        }), lang + " checkboxes must fit inside the filter panel");
+        await checkNotice(find("#calc"), lang);
+        assert.ok(await find(`#calc [data-i18n="calc-desc-line1"]`).isVisible());
+        assert.equal(await find("#general-title").textContent(), dict["ui.general"]);
+        assert.equal(await find("#advanced-label").textContent(), dict["ui.mode"]);
+        const limit = find('#calc .color-heading [name="limit"]');
+        assert.equal(await limit.getAttribute("type"), "number");
+        assert.equal(await limit.getAttribute("placeholder"), dict["ui.limitExample"]);
+        assert.equal(await limit.inputValue(), "");
+        assert.ok(await find(".color-heading").evaluate(el => {
+            const [title, field] = el.children;
+            return title.offsetTop + title.clientHeight > field.offsetTop;
+        }), lang + " pair limit fits next to colors");
+        assert.equal(await find('#calc [data-i18n="calc-desc-line3"]').count(), 0);
+        assert.equal(await trigger.getAttribute("aria-label"), dict["guide.open"]);
         await trigger.click();
-        assert.ok(await guide.locator('[data-mode="none"]').isVisible());
-        await guide.locator("button").click();
-        const inventory = find(`#${id} [name=inventory]`);
-        await inventory.fill(corrections);
-        await mode("simple");
-        const selectedSkill = find(`#${id} [name=selected][value="属性-3"]`);
-        const options = find(`#${id} .skill-options`);
-        await checkIcons(options.locator("label:visible img"));
-        assert.ok(await options.evaluate(el => {
-            const widths = [...el.querySelectorAll("label:not([hidden])")].map(label => label.offsetWidth);
-            return new Set(widths).size > 1 && el.scrollWidth <= el.clientWidth + 1;
-        }), "skill labels should wrap at their natural widths");
-        await options.locator('label:has([value="属性-3"]) img').click();
-        assert.ok(await selectedSkill.isChecked());
-        for (const lang of ["zh", "ja", "en", "kr"]) {
-            await language(lang);
-            const dict = require(path.join(root, "lang", lang + ".json"));
-            await checkNotice(find("#" + id), lang);
-            assert.ok(await find(`#${id} [data-i18n="calc-desc-line1"]`).isVisible());
-            assert.ok(await find(`#${id} .missing-note .highlight-border-${id}`).isVisible());
-            assert.ok(await find(`#${id} [data-i18n="calc-desc-line3"] .oma-warning`).isVisible());
-            if (lang === "kr") {
-                const link = find(`#${id} [data-i18n="calc-desc-line3"] a`);
-                assert.equal(await link.getAttribute("href"), "https://mahoyaku.fandom.com/ko/wiki/카드");
-            }
-            assert.ok(await find("#topPage [data-i18n='top.card-annotation-note'] li").count() >= 4);
-            assert.ok(await find("#card-manager-description details li").count() >= 3);
-            assert.ok(await find("#about [data-i18n='disclaimer.text'] p").count() >= 2);
-            assert.deepEqual(await options.locator("label:visible span").allTextContents(),
-                names.map(key => dict["skill.name." + key]));
-            assert.equal(await options.locator("label:visible").first().getAttribute("title"), dict["skill.help." + names[0]]);
-            await trigger.click();
-            await guide.waitFor();
-            await checkNotice(guide, lang);
-            assert.ok(await guide.evaluate(el => el.matches(":modal")));
-            assert.equal(await guide.locator("header strong").textContent(), dict["guide.title"]);
-            assert.equal(await guide.locator(".guide-intro:visible strong").textContent(), dict["ui.simple"]);
-            assert.equal(await guide.locator("details").count(), categories.size);
-            assert.deepEqual(await guide.locator("dt img").evaluateAll(imgs =>
-                imgs.map(img => decodeURIComponent(img.src.split("/").pop()))), icons);
-            assert.deepEqual(await guide.locator("dt span").allTextContents(),
-                names.map(key => dict["skill.name." + key]));
-            assert.deepEqual(await guide.locator("dt small").allTextContents(),
-                names.map(key => dict["skill.full." + key]));
-            assert.deepEqual(await guide.locator("dd > span").allTextContents(),
-                names.map(key => dict["skill.help." + key]));
-            const group = guide.locator('[data-category="属性"]');
-            await group.locator("summary").click();
-            assert.ok(await group.locator("dd").last().isVisible());
-            assert.equal(await group.locator("dd > span").last().textContent(), dict["skill.help.属性-3"]);
-            const examples = group.locator(".guide-original");
-            if (lang === "ja") assert.ok(await examples.first().isHidden());
-            else {
-                await examples.last().waitFor();
-                for (const {key, href, raw} of await guide.locator(".guide-original").evaluateAll(els =>
-                    els.map(el => ({key: el.dataset.key, href: el.querySelector("a").href,
-                        raw: el.querySelector('[lang="ja"]').textContent})))) {
-                    const card = cards[href.split("Card_")[1]];
-                    assert.ok(card.skills.some(s => s.key === key && s.raw === raw && !s.unverified));
-                }
-            }
-            assert.ok(await guide.evaluate(el => {
-                const body = el.querySelector(".guide-body");
-                const box = el.getBoundingClientRect();
-                return body.scrollWidth <= body.clientWidth + 1 && box.top >= 0 && box.bottom <= innerHeight;
-            }));
-            if (mobile) await guide.locator("button").tap();
-            else await page.keyboard.press("Escape");
-            await guide.waitFor({state: "hidden"});
-            if (!mobile) assert.ok(await trigger.evaluate(el => el === document.activeElement));
-            assert.ok(await selectedSkill.isChecked());
-            assert.equal(await inventory.inputValue(), corrections);
-            await width("help " + lang);
+        assert.equal(await guide.locator("#calc-tab").getAttribute("aria-selected"), "true");
+        assert.ok(await guide.locator(".highlight-border-calc").isVisible());
+        assert.ok(await guide.locator(".highlight-border-prophecy").isVisible());
+        assert.ok(await guide.locator('[data-i18n="calc-desc-line3"] .oma-warning').isVisible());
+        const rule = guide.locator('[data-i18n="prophecy-special-note"]');
+        assert.ok(await rule.isVisible());
+        assert.equal(await rule.textContent(), dict["prophecy-special-note"]);
+        assert.ok(await guide.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        if (lang === "kr") {
+            const link = guide.locator('[data-i18n="calc-desc-line3"] a');
+            assert.equal(await link.getAttribute("href"), "https://mahoyaku.fandom.com/ko/wiki/카드");
         }
-        await mode("weighted");
-        await checkIcons(options.locator("label:visible img"));
-        assert.ok(await selectedSkill.isDisabled());
-        const weight = find(`#${id} [name=weight]`).first();
-        await options.locator("label:visible img").first().click();
-        assert.ok(await weight.evaluate(el => el === document.activeElement));
-        await weight.fill("2");
-        await trigger.click();
-        await checkNotice(guide, "kr");
-        assert.ok(await guide.locator('[data-mode="weighted"]').isVisible());
-        assert.ok(await guide.locator('[data-mode="simple"]').isHidden());
-        assert.equal(await guide.locator("details[open]").count(), 0);
-        await page.mouse.click(4, 4);
+        await close.click();
+        await shortcut.click();
+        assert.ok(await find("#topPage [data-i18n='top.card-annotation-note'] li").count() >= 4);
+        assert.deepEqual(await options.locator("label:visible span").allTextContents(),
+            names.map(key => dict["skill.name." + key]));
+        assert.equal(await options.locator("label:visible").first().getAttribute("title"), dict["skill.help." + names[0]]);
+        await checkNotice(guide, lang);
+        assert.ok(await guide.evaluate(el => el.matches(":modal")));
+        assert.equal(await guide.getAttribute("aria-label"), dict["guide.title"]);
+        assert.equal(await guide.locator(".guide-intro strong:visible").textContent(), dict["ui.simple"]);
+        assert.equal(await usage.textContent(), dict["guide.filters"]);
+        assert.ok(await guide.locator("header").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        assert.equal(await skills.textContent(), dict["guide.categories"]);
+        assert.equal(await usage.getAttribute("aria-selected"), "true");
+        assert.ok(await guide.locator("#guide-skills").isHidden());
+        await summary("fifth").click();
+        assert.equal(await guide.locator('[data-i18n="guide.fifth"]:visible').textContent(), dict["guide.fifth"]);
+        await summary("display").click();
+        assert.ok(await resetHelp.isVisible());
+        assert.equal(await resetHelp.textContent(), dict["guide.reset"]);
+        if (mobile) await skills.tap();
+        else await skills.click();
+        assert.equal(await skills.getAttribute("aria-selected"), "true");
+        assert.ok(await guide.locator("#guide-usage").isHidden());
+        assert.equal(await guide.locator(".guide-body").evaluate(el => el.scrollTop), 0);
+        assert.equal(await guide.locator(".guide-groups details").count(), categories.size);
+        assert.deepEqual(await guide.locator("dt img").evaluateAll(imgs =>
+            imgs.map(img => decodeURIComponent(img.src.split("/").pop()))), icons);
+        assert.deepEqual(await guide.locator("dt span").allTextContents(),
+            names.map(key => dict["skill.name." + key]));
+        assert.deepEqual(await guide.locator("dt small").allTextContents(),
+            names.map(key => dict["skill.full." + key]));
+        assert.deepEqual(await guide.locator("dd > span").allTextContents(),
+            names.map(key => dict["skill.help." + key]));
+        const group = guide.locator('[data-category="属性"]');
+        await group.locator("summary").click();
+        assert.ok(await group.locator("dd").last().isVisible());
+        assert.equal(await group.locator("dd > span").last().textContent(), dict["skill.help.属性-3"]);
+        assert.equal(await guide.locator("#guide-skills a").count(), 0);
+        const japanese = group.locator(".guide-ja");
+        if (lang === "ja") assert.ok(await japanese.first().isHidden());
+        else {
+            await japanese.last().waitFor();
+            const ja = require("../lang/ja.json");
+            assert.deepEqual(await guide.locator(".guide-ja").allTextContents(),
+                names.map(key => ja["skill.full." + key]));
+        }
+        assert.ok(await guide.evaluate(el => {
+            const body = el.querySelector(".guide-body");
+            const box = el.getBoundingClientRect();
+            return body.scrollWidth <= body.clientWidth + 1 && box.top >= 0 && box.bottom <= innerHeight;
+        }));
+        if (mobile) await close.tap();
+        else await page.keyboard.press("Escape");
         await guide.waitFor({state: "hidden"});
-        assert.equal(await weight.inputValue(), "2");
-        assert.equal(await find(`#${id} .result-group`).count(), 0);
-        await mode("none");
-        assert.ok(await trigger.isVisible());
+        if (!mobile) assert.ok(await shortcut.evaluate(el => el === document.activeElement));
+        assert.ok(await selectedSkill.isChecked());
+        assert.equal(await inventory.inputValue(), corrections);
+        await width("help " + lang);
+    }
+    await mode("weighted");
+    await checkIcons(options.locator("label:visible img"));
+    assert.ok(await selectedSkill.isDisabled());
+    const weight = find(`#calc [name=weight]`).first();
+    await options.locator("label:visible img").first().click();
+    assert.ok(await weight.evaluate(el => el === document.activeElement));
+    await weight.fill("2");
+    await shortcut.click();
+    await checkNotice(guide, "kr");
+    assert.ok(await guide.locator('strong[data-mode="weighted"]').isVisible());
+    assert.ok(await guide.locator('strong[data-mode="simple"]').isHidden());
+    assert.equal(await guide.locator("details[open]:not(.guide-intro)").count(), 0);
+    await summary("display").click();
+    assert.ok(await resetHelp.isVisible());
+    await page.mouse.click(4, 4);
+    await guide.waitFor({state: "hidden"});
+    assert.equal(await weight.inputValue(), "2");
+    assert.equal(await find(`#calc .result-group`).count(), 0);
+    await mode("none");
+    assert.ok(await trigger.isVisible());
+    await tab("selectCards");
+    await find("#card-list .picker-toggle").first().waitFor();
+    await find("#card-list .picker-toggle").first().click();
+    const selected = await find("#selected-ids").inputValue();
+    const pickerGuide = find("#picker-guide");
+    for (const lang of ["zh", "ja", "en", "kr"]) {
+        await language(lang);
+        const help = find('#selectCards [aria-controls="picker-guide"]');
+        assert.ok(await pickerGuide.isHidden());
+        if (mobile) await help.tap();
+        else await help.click();
+        assert.ok(await pickerGuide.evaluate(el => el.matches(":modal")));
+        assert.equal(await pickerGuide.locator("li").count(), 3);
+        assert.equal(await pickerGuide.locator("details").count(), 0);
+        const body = pickerGuide.locator(".guide-body");
+        assert.ok(await body.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+        await pickerGuide.locator("form button").click();
+        assert.equal(await find("#selected-ids").inputValue(), selected);
     }
     await done();
-    console.log((mobile ? "Mobile" : "Desktop") + ": help in both modes, both tabs and all four languages passed");
+    console.log((mobile ? "Mobile" : "Desktop") + ": help in all modes and all four languages passed");
 }
 
 async function desktop(browser) {
@@ -284,13 +441,13 @@ async function desktop(browser) {
     assert.ok(await find("#toggle-sr").isDisabled());
     assert.equal(count(solutionPath), 0);
 
-    // Both tabs should share the same in-flight preload, even on a slow network.
-    const release = pause(solutionPath);
+    // Reopening the calculator should reuse the in-flight preload.
+    const release = pause(workerPath);
     try {
-        const started = page.waitForRequest("**" + solutionPath);
+        const started = page.context().waitForEvent("request", req => req.url().endsWith(workerPath));
         await tab("calc");
         await started;
-        await tab("prophecy");
+        await tab("selectCards");
         await tab("calc");
     } finally {
         release();
@@ -300,15 +457,20 @@ async function desktop(browser) {
     assert.equal(await inventory.inputValue(), "");
     await inventory.fill(await picker.inputValue());
     const results = find("#calc .result-group");
+    const blocked = find("#calc .prophecy-blocked");
+    const predict = () => click("#submit-prophecy");
     const submit = () => click("#submit-calc");
     assert.equal(await inventory.inputValue(), selected);
     await submit();
     await results.nth(1).waitFor();
     assert.equal(await results.count(), 2);
+    assert.ok(await blocked.isHidden());
     await click("#calc-only-owned-all");
+    assert.ok(await blocked.isHidden());
     await submit();
     await results.first().waitFor();
     assert.equal(await results.count(), 1);
+    assert.ok(await blocked.isHidden());
     assert.equal(await find("#calc .card-unowned-calc").count(), 0);
     await tab("selectCards");
     assert.equal(await picker.inputValue(), selected);
@@ -320,6 +482,7 @@ async function desktop(browser) {
 
     const skillCase = "71,565,825,1004,1214";
     await inventory.fill(skillCase);
+    await click("#calc [name=advanced]");
     await click('#calc [name="mode"][value="simple"]');
     await click('#calc [name="selected"][value="属性-3"]');
     await submit();
@@ -362,16 +525,25 @@ async function desktop(browser) {
     await submit();
     const score = find("#calc .team-score");
     assert.match(await score.textContent(), /31/);
+    assert.equal(await results.locator(".best").count(), 0);
     await click("#calc-only-owned-all");
     await inventory.fill("204,937,1243,1562,167");
     for (const color of [2, 1, 3]) await click(`#calc [name="color"][value="${color}"]`);
     await find("#calc .color-error").waitFor();
     assert.equal(await find("#calc [name=color]:checked").count(), 2);
     const limit = find("#calc [name=limit]");
-    await limit.fill("0");
+    for (const value of ["0", "-1", "1.5"]) {
+        await limit.fill(value);
+        await submit();
+        await find("#calc .validation[data-i18n='ui.limitError']").waitFor();
+    }
+    await limit.fill("");
+    await limit.press("-");
     await submit();
     await find("#calc .validation[data-i18n='ui.limitError']").waitFor();
-    await limit.fill("1");
+    await limit.press("Backspace");
+    await limit.press("ArrowUp");
+    assert.equal(await limit.inputValue(), "1");
     await find("#calc [name=weight]").first().fill("6");
     await submit();
     await find("#calc .validation[data-i18n='ui.weightError']").waitFor();
@@ -381,7 +553,9 @@ async function desktop(browser) {
         await score.waitFor();
         assert.equal(await results.getAttribute("data-colors"), "1,2");
         assert.equal(Number((await score.textContent()).match(/\d+/)[0]), expected);
-        await find(`#calc .candidates [data-id="${best}"] .best`).waitFor();
+        const star = find(`#calc .candidates [data-id="${best}"] .best`);
+        await star.waitFor();
+        assert.equal(await star.textContent(), "★");
         assert.deepEqual((await find("#calc .result-count").innerText()).match(/\d+/g), ["2", "1"]);
     }
 
@@ -414,22 +588,65 @@ async function desktop(browser) {
     await find("#calc .result-count").filter({hasText: /0/}).waitFor();
     assert.equal(await results.count(), 0);
 
-    await tab("prophecy");
-    assert.ok(!await find("#prophecy [name=skills]").isChecked());
-    assert.ok(!await find("#prophecy [name=paged]").isChecked());
-    const prophecy = find("#prophecy-card-input");
-    assert.equal(await prophecy.inputValue(), "");
-    await prophecy.fill(await picker.inputValue());
-    assert.equal(await prophecy.inputValue(), selected);
+    assert.equal(await find('[data-target="prophecy"], #prophecy').count(), 0);
+    const heading = find('#calc [data-i18n="prophecy.title"]');
+    assert.ok(await blocked.isHidden());
     for (const [ids, missing] of [["71,565,825", 2], ["71,565", 3]]) {
-        await prophecy.fill(ids);
-        await click("#submit-prophecy-calc");
-        await find("#prophecy .result-group").waitFor();
-        assert.equal(await find("#prophecy .card-unowned-prophecy").count(), missing);
-        assert.equal(await find("#prophecy .weak-note").isVisible(), missing === 3);
+        await inventory.fill(ids);
+        assert.ok(await heading.isHidden());
+        await submit();
+        await find("#calc .result-count").filter({hasText: /0/}).waitFor();
+        assert.ok(await heading.isHidden());
+        assert.equal(await results.count(), 0);
+        await predict();
+        await results.first().waitFor();
+        assert.ok(await heading.isVisible());
+        assert.ok(await blocked.isHidden());
+        assert.equal(await find("#calc .card-unowned-prophecy").count(), missing);
+        assert.equal(await find("#calc .weak-note").isVisible(), missing === 3);
     }
+    await click("#calc-only-owned-all");
+    await submit();
+    await find("#calc .result-count").filter({hasText: /0/}).waitFor();
+    assert.ok(await heading.isHidden());
+    assert.ok(await blocked.isHidden());
+    assert.equal(await results.count(), 0);
+    await click("#calc-only-owned-all");
+    await inventory.fill(selected);
+    await predict();
+    await blocked.waitFor();
+    assert.ok(await heading.isVisible());
+    assert.equal(await results.count(), 0);
+    assert.equal(await find("#calc .pagination:visible").count(), 0);
+    assert.equal(await blocked.locator("p").textContent(), require("../lang/kr.json")["prophecy.blocked"].replace("{total}", "2"));
+    await blocked.locator("button").click();
+    await results.nth(1).waitFor();
+    assert.equal(await results.count(), 2);
+    assert.ok(await heading.isHidden());
+    assert.ok(await blocked.isHidden());
+    assert.equal(await find("#calc .card-unowned-prophecy").count(), 0);
+
+    // A skill filter can remove every ordinary result. Closing advanced
+    // options preserves the selected skill without applying it to either action.
+    await click('#calc [name=mode][value=simple]');
+    await click('#calc .reset-skills');
+    const recovery = find('#calc [name=selected][value="体力-4"]');
+    await recovery.check();
+    await predict();
+    await find("#calc .card-unowned-prophecy").first().waitFor();
+    assert.ok(await blocked.isHidden());
+    await click("#calc [name=advanced]");
+    assert.ok(await recovery.isChecked());
+    assert.ok(await recovery.isDisabled());
+    await predict();
+    await blocked.waitFor();
+    assert.equal(await results.count(), 0);
+    await submit();
+    await results.nth(1).waitFor();
+    assert.ok(await blocked.isHidden());
     assert.equal(count(indexPath), 1);
-    assert.equal(count(solutionPath), 1);
+    assert.equal(count(workerPath), 1);
+    assert.equal(count(solutionPath), 0);
     await tab("selectCards");
     await page.reload();
     await ready("kr");
@@ -449,6 +666,7 @@ async function mobile(browser) {
     await click("#card-list button[data-i18n='ui.retry']");
     await find("#card-list .card").first().waitFor();
     await width("mobile picker");
+    fail.add(workerPath);
     fail.add(solutionPath);
     await tab("calc");
     await find("#calc .retry").waitFor();
@@ -481,15 +699,11 @@ async function mobile(browser) {
         await width(lang + " mobile candidates");
         assert.ok(await candidates.evaluate(scrollsHorizontally));
         assert.ok(await candidates.locator(".card-skills").first().isVisible());
-        if (lang === "kr") {
-            for (const id of ["calc", "prophecy"]) {
-                const link = find(`#${id} [data-i18n="calc-desc-line3"] a`);
-                assert.equal(await link.getAttribute("href"), "https://mahoyaku.fandom.com/ko/wiki/카드");
-            }
-        }
+        assert.ok(await find("#advanced-controls").isHidden());
     }
     await find("#card-input").fill("71,565,825,1004,1214");
     await click("#calc [name=paged]");
+    await click("#calc [name=advanced]");
     await click("#calc [name=mode][value=simple]");
     await click('#calc [name=selected][value="属性-3"]');
     await click('#calc [name="mode"][value="weighted"]');
@@ -501,17 +715,19 @@ async function mobile(browser) {
     await find("#calc [name=weight]").first().fill("0");
     await find("#calc [name=limit]").fill("7");
     for (const color of [1, 2, 3]) await click(`#calc [name=color][value="${color}"]`);
-    await tab("prophecy");
-    assert.ok(await find("#prophecy .restore-options").isHidden());
-    await find("#prophecy-card-input").fill("71,565,825");
-    await click("#prophecy [name=skills]");
+    await find("#card-input").fill("71,565,825");
     await page.reload();
     await ready("en");
-    assert.ok(await find("#prophecy [name=skills]").isChecked());
-    assert.ok(!await find("#prophecy [name=paged]").isChecked());
-    await click("#submit-prophecy-calc");
-    await find("#prophecy .card-skill").first().waitFor();
-    await tab("calc");
+    assert.ok(await find("#calc [name=advanced]").isChecked());
+    await click("#submit-prophecy");
+    await find("#calc .card-unowned-prophecy .card-skill").first().waitFor();
+    for (const lang of ["zh", "ja", "kr", "en"]) {
+        await language(lang);
+        const dict = require(path.join(root, "lang", lang + ".json"));
+        assert.equal(await find("#calc .result-heading strong:visible").textContent(), dict["prophecy.title"]);
+        assert.equal(await find("#calc .card-unowned-prophecy").count(), 2);
+        await width(lang + " mobile prophecy");
+    }
     for (const name of ["skills", "paged"]) assert.ok(await find(`#calc [name=${name}]`).isChecked());
     assert.equal(await find("#calc [name=mode]:checked").inputValue(), "weighted");
     assert.equal(await find('#calc [name="weight"]').first().inputValue(), "0");
@@ -520,15 +736,38 @@ async function mobile(browser) {
     assert.deepEqual(await find("#calc [name=color]:checked").evaluateAll(els => els.map(e => e.value)), ["1","2"]);
     await click("#calc [name=mode][value=simple]");
     assert.ok(await find('#calc [name=selected][value="属性-3"]').isChecked());
-    await click("#calc .restore-options");
+    await click("#calc [name=advanced]");
+    assert.ok(await find("#advanced-controls").isHidden());
     await page.reload();
     await ready("en");
-    assert.equal(await find("#card-input").inputValue(), "71,565,825,1004,1214");
-    assert.ok(await find("#calc .restore-options").isHidden());
-    assert.equal(await find("#calc [name=mode]:checked").inputValue(), "none");
-    assert.equal(await find("#calc [type=checkbox]:checked").count(), 0);
+    assert.ok(await find("#advanced-controls").isHidden());
+    await click("#calc [name=advanced]");
+    assert.ok(await find('#calc [name=selected][value="属性-3"]').isChecked());
+    assert.equal(await find("#calc .restore-options").count(), 0);
+    assert.equal(await find("#card-input").inputValue(), "71,565,825");
+    // Simulate a legacy user with only a prophecy inventory and saved filters.
+    await page.evaluate(() => {
+        localStorage.setItem("activeTab", "prophecy");
+        localStorage.removeItem("cardInput");
+        localStorage.removeItem("shoot300k.calc.settings");
+        localStorage.setItem("prophecyCardInput", "71,565");
+        localStorage.setItem("shoot300k.prophecy.settings", JSON.stringify({skills: true, limit: "8"}));
+    });
+    await page.reload();
+    await ready("en");
+    assert.ok(await find("#calc").isVisible());
+    assert.equal(await find("#card-input").inputValue(), "71,565");
+    assert.equal(await find("#calc [name=limit]").inputValue(), "8");
+    assert.ok(await find("#calc [name=skills]").isChecked());
+    await find("#calc [name=limit]").fill("");
+    await find("#calc [name=skills]").uncheck();
+    await find("#card-input").fill("");
+    await page.reload();
+    await ready("en");
+    assert.equal(await find("#card-input").inputValue(), "");
     assert.equal(await find("#calc [name=limit]").inputValue(), "");
-    assert.ok(await find("#prophecy [name=skills]").isChecked());
+    assert.ok(!await find("#calc [name=skills]").isChecked());
+    assert.equal(await page.evaluate(() => localStorage.getItem("prophecyCardInput")), "71,565");
     await done();
     console.log("Mobile: card index and solution failures, retry and 375px layout passed");
 }
@@ -540,6 +779,8 @@ async function mobile(browser) {
     let browser;
     try {
         browser = await chromium.launch({executablePath: process.env.TEST_BROWSER || undefined});
+        await home(browser, false);
+        await home(browser, true);
         await desktop(browser);
         await mobile(browser);
         await skillHelp(browser, false);

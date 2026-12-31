@@ -36,6 +36,15 @@ test("the new acquisition rule overrides even a legacy kojo banner", () => {
     }
 });
 
+test("reviewed card slots use the Widget category keys and verified durations", () => {
+    assert.deepEqual(cards[765].skills.map(s => s.key), ["事件发生率-2", "休息-1"]);
+    assert.equal(cards[1466].skills[0].key, "事件发生率-2");
+    assert.equal(cards[84].skills[0].key, "事件发生率-1");
+    assert.equal(cards[654].skills[0].effect.target, "绿");
+    assert.equal(cards[100].skills[1].key, "交流效果-3");
+    for (const id of [145, 512]) assert.equal(cards[id].skills[1].effect.turns, 3);
+});
+
 test("concurrent entry points share both requests and recover from inconsistent versions", async () => {
     const log = [];
     const group = {q: [4, 5, 6, 10], a: [11], c: "1,2", t: "7,19"};
@@ -53,4 +62,41 @@ test("concurrent entry points share both requests and recover from inconsistent 
     assert.equal(groups.length, 1);
     await getCalculationData();
     assert.equal(log.length, 4);
+});
+
+test("a worker failure during solving replays pending queries against one backup", async () => {
+    const log = [];
+    const context = runtime(async url => {
+        log.push(url);
+        const group = {q: [4, 5, 6, 10], a: [11], c: "1,2", t: "7,19"};
+        return {ok: true, json: async () => url.includes("card_index") ? cards : {0: group}};
+    });
+    let stopped = 0;
+    let worker;
+    context.silverTraits = {};
+    context.setTimeout = setTimeout;
+    context.clearTimeout = clearTimeout;
+    context.Worker = class {
+        constructor() { worker = this; }
+        terminate() { stopped++; }
+        postMessage({id, cards, owned}) {
+            if (cards) this.onmessage({data: {id, result: 1}});
+            else if (!owned.size) {
+                const result = {total: 0, rows: Solver.packRows([]), prophecy: false, weak: false};
+                this.onmessage({data: {id, result}});
+            }
+        }
+    };
+    const {solve} = await context.getCalculationData();
+    assert.equal((await solve(new Set(), {})).total, 0);
+    assert.equal(log.length, 1);
+    const owned = new Set([4, 5, 6, 10]);
+    const first = solve(owned, {});
+    const second = solve(owned, {onlyOwned: true});
+    worker.onerror({preventDefault() {}});
+    assert.equal((await first).total, 1);
+    assert.equal((await second).total, 0);
+    assert.equal((await solve(owned, {})).total, 1);
+    assert.equal(stopped, 1);
+    assert.deepEqual(log, ["public/data/card_index.json", "solutions/full_solution.json"]);
 });

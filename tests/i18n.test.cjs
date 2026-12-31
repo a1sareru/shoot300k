@@ -35,9 +35,7 @@ test("all four locales have the same keys and interpolation parameters", () => {
 });
 
 test("HTML labels and calculator messages have translations", () => {
-    const keys = new Set(["calc-prophecy-line2", "info.repo-last-failure", "info.data-last-fail",
-        "calc-desc-line2", "prophcy-results-original-text", "calc-results-original-text",
-        "skill.unknown", "skill.unverified"]);
+    const keys = new Set(["info.repo-last-failure", "info.data-last-fail", "skill.unknown", "skill.unverified"]);
     for (const match of read("index.html").matchAll(/data-(?:i18n|label)=["']([^"']+)["']/g)) {
         keys.add(match[1]);
     }
@@ -48,11 +46,120 @@ test("HTML labels and calculator messages have translations", () => {
     for (const key of keys) assert.ok(dictionaries.zh[key], key);
 });
 
+test("guide examples use the visible skill, sorting and preset labels", () => {
+    for (const [lang, dict] of Object.entries(dictionaries)) {
+        const examples = lang === "zh" ? ["属性-3", "特性-2"] : ["体力-1", "特性-2"];
+        for (const key of examples) {
+            assert.ok(dict["guide.example"].includes(dict["skill.name." + key]), lang + " " + key);
+        }
+        for (const [section, fields] of Object.entries({
+            default: ["none", "simple", "weighted"], presets: ["presetTraits", "presetStats"],
+            display: ["showSkills", "paged"], reset: ["reset"]
+        })) {
+            for (const field of fields) {
+                assert.ok(dict["guide." + section].includes(dict["ui." + field]), lang + " " + field);
+            }
+        }
+        assert.match(dict["ui.weightedHint"], /0.*5/);
+        assert.ok(dict["guide.default"].includes(dict["ui.mode"]), lang);
+        assert.ok(dict["calc.no-party"].includes(dict["btn.prophecy"]), lang);
+        assert.deepEqual(params(dict["prophecy.blocked"]), ["total"]);
+        assert.ok(!dict["ui.original"]);
+        assert.ok(dict["calc.no-result"].includes(dict["calc.option.only-owned-all"]), lang);
+        assert.ok(dict["cardmanager.description"].includes(dict["btn.only-show-ssr"]), lang);
+        assert.ok(dict["cardmanager.description"].includes(dict["btn.copy"]), lang);
+        for (const key of ["btn.prophecy", "prophecy.showResults"]) {
+            assert.ok(dict["prophecy-special-note"].includes(dict[key]), lang + " " + key);
+        }
+        assert.match(dict["guide.display"], /30/);
+        assert.match(dict["guide.reset"], /0/);
+        assert.match(dict["guide.fifth"], /★/);
+    }
+});
+
+test("localized help keeps card lookup links and the Korean correction address", () => {
+    const gamerch = "https://gamerch.com/wizard-promise/117797";
+    const fandom = "https://mahoyaku.fandom.com/wiki/Card_List_by_ID";
+    const korean = "https://mahoyaku.fandom.com/ko/wiki/카드";
+    for (const [lang, url] of Object.entries({ja: gamerch, en: fandom, kr: korean})) {
+        for (const key of ["cardmanager.description", "calc-desc-line3"]) {
+            assert.ok(dictionaries[lang][key].includes(url), lang + " " + key);
+        }
+    }
+    assert.ok(dictionaries.kr["cardmanager.description"].includes(gamerch));
+    const [email] = read("index.html").match(/mailto:[^"']+/);
+    for (const key of ["top.korean-notice", "guide.korean-notice"]) {
+        assert.match(dictionaries.kr[key], /기계 번역/);
+        assert.ok(dictionaries.kr[key].includes(email), key);
+    }
+});
+
+test("Japanese help distinguishes trigger conditions in the verified card text", () => {
+    const ja = dictionaries.ja;
+    assert.equal(ja["skill.name.成功率-1"], "成功→大成功");
+    assert.match(ja["skill.help.成功率-1"], /「成功」が「大成功」に変わ/);
+    assert.equal(ja["skill.name.休息-1"], "「休む」大成功率↑");
+    assert.match(ja["skill.help.休息-1"], /休む.*大成功率/);
+    const skills = Object.values(cards).flatMap(c => c.skills).filter(s => !s.unverified);
+    const conditions = [/一緒に交流/, /パート開始時/, /ターン開始時/, /ターン終了時/, /良好/, /絶好調/, /交流タイプ/];
+    for (const {key, raw, example = raw} of skills) {
+        const help = dictionaries.ja["skill.help." + key];
+        for (const condition of conditions) {
+            assert.equal(condition.test(help), condition.test(example), key + " " + example);
+        }
+    }
+    for (const key of ["休息-1", "成功率-2"]) {
+        const effects = skills.filter(skill => skill.key === key);
+        assert.deepEqual(new Set(effects.map(s => !!s.effect.conditional)), new Set([true, false]));
+        assert.match(dictionaries.ja["skill.help." + key], /毎回.*一定の確率/);
+        assert.match(dictionaries.kr["skill.help." + key], /매번.*일정 확률/);
+    }
+});
+
+test("skill titles, help and effects distinguish part start, turn start and per-turn recovery", () => {
+    const timing = {
+        zh: [/轮次开始时/, /回合开始时/, /每回合/, /开始时|结束时/],
+        ja: [/パート開始時/, /ターン開始時/, /毎ターン/, /開始時|終了時/],
+        en: [/start of (?:a|each) part/i, /start of (?:a|each) turn/i, /each turn/i, /start|end/i],
+        kr: [/파트(?: 시작 시|가 시작될 때)/, /턴 시작 시/, /매 턴/, /시작|종료/],
+    };
+    const lowStamina = {zh: /体力较低/, ja: /スタミナが少な/, en: /running low|low on stamina/i, kr: /스태미나가 낮/};
+    for (const [lang, dict] of Object.entries(dictionaries)) {
+        const [partStart, turnStart, everyTurn, specificTime] = timing[lang];
+        for (const field of ["help", "effect"]) {
+            assert.match(dict[`skill.${field}.体力-2`], lowStamina[lang], lang + " " + field);
+        }
+        for (const field of ["full", "help", "effect"]) {
+            assert.match(dict[`skill.${field}.体力-1`], everyTurn);
+            assert.doesNotMatch(dict[`skill.${field}.体力-1`], specificTime);
+            for (const key of ["属性-3", "特性-1", "体力-2"]) {
+                const label = `skill.${field}.${key}`;
+                assert.match(dict[label], key === "体力-2" ? turnStart : partStart, lang + " " + label);
+            }
+        }
+    }
+});
+
 test("the help dialog covers every preset category in all languages", () => {
     const groups = new Set(presets.flatMap(preset => Object.keys(preset)).map(key => key.split("-")[0]));
     for (const [lang, dict] of Object.entries(dictionaries)) {
         const labels = Object.keys(dict).filter(key => key.startsWith("guide.group."));
         assert.deepEqual(labels.sort(), [...groups].map(name => "guide.group." + name).sort(), lang);
+    }
+});
+
+test("English distinguishes interaction types, parameter bonuses and attributes", () => {
+    const en = dictionaries.en;
+    assert.doesNotMatch(Object.values(en).join(" "), /\bteams?\b/i);
+    assert.doesNotMatch(Object.values(en).join(" "), /\b(?:traits?|stats?|mishaps?|main character|a attribute)\b/i);
+    assert.equal(en["skill.name.事件发生率-3"], "All EP");
+    assert.equal(en["skill.name.成功率-2"], "failure↓");
+    assert.match(en["skill.help.特性-1"], /attribute.*rarity/i);
+    assert.match(en["skill.help.体力-2"], /main partner/i);
+    assert.match(en["skill.help.交流效果-2"], /interaction type/i);
+    assert.doesNotMatch(en["skill.help.交流效果-2"], /partner/i);
+    for (const key of ["特性-2", "交流效果-1", "交流效果-3", "成功率-1", "成功率-2"]) {
+        assert.match(en["skill.help." + key], /partner joins an interaction/i, key);
     }
 });
 
@@ -95,6 +202,28 @@ test("every silver trait label and color matches the source table", () => {
         .filter(row => row[3] === "3").map(([id, title, color]) => [id, [+color, title]]));
     const actual = vm.runInContext("JSON.stringify(silverTraits)", runtime(dictionaries.zh));
     assert.deepEqual(JSON.parse(actual), expected);
+});
+
+test("stars only mark the leading fifth cards when alternatives score differently", () => {
+    for (const dict of Object.values(dictionaries)) {
+        const {teamHTML} = runtime(dict);
+        for (const mode of ["simple", "weighted"]) {
+            const state = {cards, owned: new Set(), options: {mode}};
+            const render = (a, best) => teamHTML({
+                q: [204, 937, 1243, 1562], a, best, c: [1, 2], t: [7, 19], missing: 1, score: 5
+            }, state, 1);
+            for (const a of [[71], [71, 167]]) {
+                const html = render(a, a);
+                assert.doesNotMatch(html, /★/);
+                assert.match(html, /class="team-score">[^<]*5/);
+            }
+            assert.doesNotMatch(render([71, 167], []), /★/);
+            const tied = render([71, 167, 480], [71, 480]);
+            const marked = tied.split('data-id="').slice(1).filter(card => card.includes("★"));
+            assert.deepEqual(marked.map(card => parseInt(card, 10)), [71, 480]);
+            for (const card of marked) assert.match(card, /class="best"[^>]*>★<\/span>/);
+        }
+    }
 });
 
 test("result cards only use non-interactive icons and short names in all locales", () => {

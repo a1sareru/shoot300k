@@ -1,3 +1,5 @@
+import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -12,6 +14,10 @@ class SnapshotTest(unittest.TestCase):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
+        self.checkpoint = self.root / m.CACHE / "public.json"
+        env = patch.dict(os.environ, BWIKI_SESSDATA="")
+        env.start()
+        self.addCleanup(env.stop)
         self.stage = self.root / "stage"
         data = self.root / m.DATA
         data.mkdir(parents=True)
@@ -30,17 +36,149 @@ class SnapshotTest(unittest.TestCase):
             "技能2效果LV5": "一緒に交流すると、15%の確率で参加したパートナーキャラからの特性付与率+5%",
         }
 
-    def test_independent_id_check(self):
-        row = {"卡牌" + k: [v] for k, v in self.card.items()}
+    def row(self, n=1, stamp="123", **changes):
+        card = dict(self.card, 编号=n, **changes)
+        return {**{"卡牌" + k: [v] for k, v in card.items()}, m.MODIFIED: [{"timestamp": stamp}]}
+
+    def test_independent_id_and_version_check(self):
+        row = self.row()
         client = Mock()
-        client.ask.side_effect = [[row], [{"卡牌编号": [1]}]]
-        self.assertIsNone(m.fetch_cards(client)[1]["实装活动顺序编号"])
-        self.assertEqual([c.kwargs["page_size"] for c in client.ask.call_args_list], [80, 500])
-        for raw, ids in [([row], []), ([row], [{"卡牌编号": [2]}]), ([row, row], [row, row]),
-                         ([dict(row, 卡牌属性=["白", "红"])], [row])]:
-            client.ask.side_effect = [raw, ids]
+        client.ask.return_value = [row]
+        client.ask_pages.return_value = [[row]]
+        versions = m.source_versions(client)
+        self.assertIsNone(m.fetch_cards(client, versions, self.root)[1]["实装活动顺序编号"])
+        self.assertEqual(client.ask.call_args.kwargs["page_size"], 500)
+        self.assertEqual(client.ask_pages.call_args.kwargs["page_size"], 80)
+        for invalid in ([], [self.row(2)], [row, row], [self.row(stamp=None)],
+                        [self.row(stamp="0")], [dict(row, 修改日期=[])]):
+            client.ask.return_value = invalid
             with self.assertRaises(ValueError):
-                m.fetch_cards(client)
+                m.source_versions(client)
+        for invalid in ([], [[self.row(stamp="456")]], [[self.row(名="変更")]], [[row, row]]):
+            client.ask_pages.return_value = invalid
+            with self.assertRaises(m.SourceChanged):
+                m.fetch_cards(client, versions, self.root)
+
+    def test_resume_reuses_only_whole_verified_pages(self):
+        first, second, third = self.row(), self.row(2), self.row(3)
+        first["extra"] = ["not a card field"]
+        client = Mock()
+        client.ask.return_value = [first, second, third]
+
+        def interrupted():
+            yield [first]
+            raise KeyboardInterrupt
+
+        client.ask_pages.return_value = interrupted()
+        with self.assertRaises(KeyboardInterrupt):
+            m.update(self.root, client)
+        saved = self.checkpoint.read_bytes()
+        self.assertNotIn(b"not a card field", saved)
+        self.assertEqual(len(json.loads(saved)["cards"]), 1)
+        for bad in (dict(third, 卡牌属性=["白", "红"]), self.row(3, 持有特性成长="安定"),
+                    self.row(3, 技能2效果LV5=""), self.row(3, 获取方式="  ")):
+            client.ask_pages.return_value = [[second, bad]]
+            with self.assertRaises(ValueError):
+                m.update(self.root, client)
+            self.assertEqual(client.ask_pages.call_args.kwargs["start"], 1)
+            self.assertEqual(self.checkpoint.read_bytes(), saved)
+
+        client.ask_pages.return_value = [[second, third]]
+        client.imageinfo.side_effect = m.BWikiError("offline")
+        with self.assertRaises(m.BWikiError):
+            m.update(self.root, client)
+        self.assertEqual(len(json.loads(self.checkpoint.read_bytes())["cards"]), 3)
+        self.assertEqual(m.read_csv(self.root / m.DATA / "character_card.csv"), [])
+        client.ask_pages.return_value = []
+        with patch.object(m, "stage_icons"), patch.object(m, "verify"):
+            m.update(self.root, client)
+        self.assertEqual(client.ask_pages.call_args.kwargs["start"], 3)
+        self.assertFalse(self.checkpoint.exists())
+        self.assertEqual(len(m.read_csv(self.root / m.DATA / "character_card.csv")), 3)
+
+    def test_changed_name_revision_or_suffix_and_corrupt_progress_restart(self):
+        original = [self.row(), self.row(2)]
+        client = Mock()
+        client.ask.return_value = original
+        client.ask_pages.return_value = [original[:1]]
+        with self.assertRaises(m.SourceChanged):
+            m.fetch_cards(client, m.source_versions(client), self.root, self.checkpoint)
+        saved = self.checkpoint.read_bytes()
+        for changed, blob in [
+            ([self.row(名="修正"), self.row(2)], saved),
+            ([self.row(stamp="124"), self.row(2)], saved),
+            ([self.row(), self.row(2, stamp="124")], saved),
+            (original + [self.row(3)], saved),
+            (original, saved[:50]),
+            (original, saved.replace(b'"Oz"', b'"Cain"')),
+        ]:
+            self.checkpoint.write_bytes(blob)
+            client.ask.return_value = changed
+            client.ask_pages.return_value = [changed]
+            result = m.fetch_cards(client, m.source_versions(client), self.root, self.checkpoint)
+            self.assertEqual(client.ask_pages.call_args.kwargs["start"], 0)
+            self.assertEqual(result[1]["名"], changed[0]["卡牌名"][0])
+
+    @patch.object(m, "stage_icons")
+    @patch.object(m, "verify")
+    def test_restart_if_changed_after_fetch_then_stop_if_still_unstable(self, verify, icons):
+        a, b, c = [self.row()], [self.row(stamp="456", 名="New")], [self.row(stamp="789")]
+        client = Mock()
+        client.ask.side_effect = [a, b, b, c]
+        client.ask_pages.side_effect = [[a], [b]]
+        with self.assertRaises(m.SourceChanged):
+            m.update(self.root, client)
+        self.assertEqual([call.kwargs["start"] for call in client.ask_pages.call_args_list], [0, 0])
+        self.assertFalse(self.checkpoint.exists())
+        self.assertEqual(m.read_csv(self.root / m.DATA / "character_card.csv"), [])
+        client.ask.side_effect = [a, b, b, b]
+        client.ask_pages.side_effect = [[a], [b]]
+        m.update(self.root, client)
+        rows = m.read_csv(self.root / m.DATA / "character_card.csv")
+        self.assertEqual(rows[0]["title"], "【New】オズ")
+
+    @patch.object(m, "stage_icons")
+    @patch.object(m, "verify")
+    def test_validation_failure_and_dry_run_protect_snapshot_and_keep_caches_separate(self, verify, icons):
+        client = Mock()
+        client.ask.return_value = [self.row()]
+        client.ask_pages.return_value = [[self.row()]]
+        verify.side_effect = ValueError("bad snapshot")
+        with self.assertRaisesRegex(ValueError, "bad snapshot"):
+            m.update(self.root, client)
+        previous = self.checkpoint.read_bytes()
+        verify.side_effect = None
+        m.update(self.root, client, dry_run=True)
+        self.assertEqual(client.ask_pages.call_args.kwargs["start"], 0)
+        self.assertEqual(self.checkpoint.read_bytes(), previous)
+        os.environ["BWIKI_SESSDATA"] = "private-token"
+        verify.side_effect = OSError("corrupt PNG")
+        with self.assertRaisesRegex(OSError, "corrupt PNG"):
+            m.update(self.root, client)
+        self.assertEqual(client.ask_pages.call_args.kwargs["start"], 0)
+        self.assertEqual(self.checkpoint.read_bytes(), previous)
+        self.assertNotIn(b"private-token", (self.root / m.CACHE / "signed-in.json").read_bytes())
+        self.assertEqual(m.read_csv(self.root / m.DATA / "character_card.csv"), [])
+        self.assertFalse((self.root / m.LOG / "last_card_info_id.txt").exists())
+
+    def test_atomic_checkpoint_preserves_previous_page_on_interruption(self):
+        versions = [m.version(self.row(n), n) for n in (1, 2)]
+        m.save_checkpoint(self.checkpoint, versions, [self.card])
+        previous = self.checkpoint.read_bytes()
+        with patch.object(Path, "replace", side_effect=OSError("interrupted")), self.assertRaises(OSError):
+            m.save_checkpoint(self.checkpoint, versions, [self.card, dict(self.card, 编号=2)])
+        self.assertEqual(self.checkpoint.read_bytes(), previous)
+        self.assertEqual(list(self.checkpoint.parent.iterdir()), [self.checkpoint])
+
+    def test_check_never_touches_network_or_pending_import(self):
+        self.checkpoint.parent.mkdir()
+        self.checkpoint.write_bytes(b"unfinished")
+        with patch.object(m, "ROOT", self.root), patch("sys.argv", ["maintain.py", "--check"]), \
+                patch.object(m, "Client") as client, patch.object(m, "verify") as verify:
+            m.main()
+        client.assert_not_called()
+        verify.assert_called_once_with(self.root, self.root)
+        self.assertEqual(self.checkpoint.read_bytes(), b"unfinished")
 
     def test_snapshot_idempotence_and_removal(self):
         self.assertEqual([m.internal(i) for i in [336, 337, 1643]], [336, 356, 1662])
@@ -98,16 +236,22 @@ class SnapshotTest(unittest.TestCase):
     def test_rollback(self):
         self.stage.mkdir()
         (self.root / "a").write_text("before")
-        for name in "abc":
-            (self.stage / name).write_text("after")
         replace = Path.replace
 
         def interrupt(src, target):
-            if src == self.stage / "c":
+            if src == self.stage / "c" and before:
                 raise OSError("interrupted")
-            return replace(src, target)
+            result = replace(src, target)
+            if src == self.stage / "c":
+                raise KeyboardInterrupt
+            return result
 
-        with patch.object(Path, "replace", interrupt), self.assertRaises(OSError):
-            m.publish(self.root, self.stage, False)
-        self.assertEqual((self.root / "a").read_text(), "before")
-        self.assertFalse((self.root / "b").exists())
+        for before in (True, False):
+            for name in "abc":
+                (self.stage / name).write_text("after")
+            error = OSError if before else KeyboardInterrupt
+            with patch.object(Path, "replace", interrupt), self.assertRaises(error):
+                m.publish(self.root, self.stage, False)
+            self.assertEqual((self.root / "a").read_text(), "before")
+            self.assertFalse((self.root / "b").exists())
+            self.assertFalse((self.root / "c").exists())

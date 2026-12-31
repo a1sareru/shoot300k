@@ -4,8 +4,11 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
+const vm = require("node:vm");
 const Solver = require("../js/solver.js");
+const generateGroups = require("../js/generate.js");
 const cards = require("../public/data/card_index.json");
+const traits = vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../js/results.js"), "utf8") + "\nsilverTraits");
 
 const dir = process.env.SOLUTIONS_DIR || path.join(__dirname, "../solutions");
 const read = name => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
@@ -16,6 +19,42 @@ const groups = Solver.prepare(read("full_solution.json"), cards);
 const snapshot = groups.filter(g => g.q.every(id => id <= 1646))
     .map(g => ({ ...g, a: g.a.filter(id => id <= 1646) })).filter(g => g.a.length);
 const run = (ids, options) => Solver.solve(snapshot, cards, new Set(ids), options);
+
+test("live generation reproduces every built group, candidate and tie break", () => {
+    const live = Solver.orderGroups(generateGroups(cards, traits));
+    const reference = Solver.orderGroups(Solver.prepare(read("full_solution.json"), cards));
+    assert.equal(live.length, reference.length);
+    for (let i = 0; i < live.length; i++) assert.deepEqual(live[i], reference[i], "Group " + i);
+});
+
+test("unsupported trait distributions fail instead of giving partial solutions", () => {
+    assert.throws(() => generateGroups(cards, {}), /trait table/);
+    assert.throws(() => generateGroups({}, traits), /Empty solution/);
+    for (const tags of [[7], [7, 7], [7, 8, 9], [7, 8, 9, 179], [7, 99999]]) {
+        assert.throws(() => generateGroups({...cards, 1: {tags}}, traits));
+    }
+});
+
+test("transferred batches reproduce scores, tied candidates, missing cards and order", () => {
+    const all = new Set(Object.keys(cards).map(Number));
+    const cases = [
+        [new Set(), {}],
+        [new Set(groups[0].q.slice(0, 2)), {predict: true}],
+        [all, {mode: "weighted"}],
+        [all, {mode: "simple", selected: ["体力-1"], limit: 15}]
+    ];
+    for (const [ids, options] of cases) {
+        const {rows} = Solver.solve(groups, cards, ids, options);
+        const packed = Solver.packRows(rows);
+        const transfer = [packed.offsets.buffer, packed.values.buffer];
+        const view = Solver.rowView(structuredClone(packed, {transfer}));
+        assert.equal(view.length, rows.length);
+        assert.deepEqual(view.slice(view.length), []);
+        for (let i = 0; i < rows.length; i += 30) {
+            assert.deepEqual(view.slice(i, i + 30), rows.slice(i, i + 30));
+        }
+    }
+});
 
 test("real table includes all solutions and matches the widget chunks", () => {
     const meta = read("solutions4bwiki_meta.json");
@@ -63,7 +102,7 @@ test("prepare converts only card IDs across the reserved gap and rejects corrupt
     }
 });
 
-test("card 1643 yields two normal rows, one fully owned and distinct prophecy rows", () => {
+test("card 1643 yields two normal rows and suppresses all prophecy rows", () => {
     const ids = [10, 249, 732, 1214, 1643];
     const normal = run(ids);
     assert.equal(normal.total, 2);
@@ -72,16 +111,19 @@ test("card 1643 yields two normal rows, one fully owned and distinct prophecy ro
     assert.equal(all.total, 1);
     assert.deepEqual(all.rows[0].q, [249, 732, 1214, 1643]);
     assert.deepEqual(all.rows[0].a, [10]);
-    const prophecy = run(ids, { prophecy: true });
-    assert.equal(prophecy.weak, false);
-    assert.equal(prophecy.total, 18);
-    assert.ok(prophecy.rows.every(row => row.missing === 2));
+    assert.equal(normal.prophecy, false);
+    assert.equal(all.prophecy, false);
+    assert.deepEqual(run(ids, { predict: true }), normal);
+    assert.equal(run([71, 565, 825]).total, 0);
+    const forecast = run([71, 565, 825], { predict: true });
+    assert.equal(forecast.prophecy, true);
+    assert.equal(forecast.weak, false);
+    assert.deepEqual(forecast.rows.map(row => row.missing), [2]);
+    assert.equal(run([71, 565, 825], { onlyOwned: true, predict: true }).total, 0);
 });
 
 test("three alternatives occupy just one slot, even for weak prophecy", () => {
-    for (const prophecy of [false, true]) {
-        assert.deepEqual(run([167, 71, 297], { prophecy }), { total: 0, rows: [], weak: false });
-    }
+    assert.deepEqual(run([167, 71, 297], {predict: true}), { total: 0, rows: [], prophecy: false, weak: false });
 });
 
 test("SR +15 belongs to 属性-3; presets score skills by key, not effect value", () => {
@@ -120,7 +162,9 @@ const fixed = [1, 2, 3, 4];
 const mini = (ids, options, rows = [base]) => Solver.solve(rows, index, new Set(ids), options);
 
 test("borrow only when no candidate is owned; never count multiple alternatives", () => {
-    assert.equal(mini([1, 2, 5, 6, 7]).total, 0);
+    const alternatives = mini([1, 2, 5, 6, 7], {predict: true});
+    assert.equal(alternatives.prophecy, true);
+    assert.equal(alternatives.rows[0].missing, 2);
     assert.equal(mini([1, 2, 3, 5, 6], { onlyOwned: true }).total, 0);
     assert.equal(mini(fixed, { onlyOwned: true }).total, 0);
     assert.deepEqual(mini(fixed).rows[0].a, base.a);
@@ -139,6 +183,22 @@ test("simple OR counts each matching key once and keeps only viable candidates",
     assert.deepEqual(hit.a, base.a);
     assert.equal(hit.score, 2);
     assert.deepEqual(mini(fixed, { mode: "simple", selected: [] }), mini(fixed));
+});
+
+test("color and skill filters exclude groups before counting owned slots", () => {
+    const owned = { has() { assert.fail("counted inventory for an excluded group"); } };
+    for (const options of [
+        { colors: [3] },
+        { mode: "simple", selected: ["特性-4"] },
+    ]) {
+        assert.equal(Solver.solve([base], index, owned, options).total, 0);
+    }
+    // Card 6 is owned. Cards 5 and 8 would match only as loans.
+    const onlySix = { has(id) {
+        assert.ok(!fixed.includes(id), "counted fixed slots before filtering alternatives");
+        return id === 6;
+    } };
+    assert.equal(Solver.solve([base], index, onlySix, { mode: "simple", selected: ["特性-2"] }).total, 0);
 });
 
 test("weighted uses the best effective alternative and ignores hidden simple filters", () => {
@@ -170,25 +230,30 @@ test("per-pair limits, single color, exact pair and stable simple-mode ties", ()
     assert.deepEqual(rows[0].a, [6]);
 });
 
-test("weak prophecy requires no normal or missing-two row after applicable filters", () => {
+test("filters decide whether ordinary, missing-two or missing-three teams qualify", () => {
     const weak = { ...base, q: [1, 2, 5, 6], a: [7, 9], c: [1, 3] };
     const strong = { ...weak, a: [3, 7, 9] };
-    const options = { prophecy: true, onlyOwned: true };
-    assert.equal(mini(fixed, options, [weak, base]).total, 0);
-    const result = mini(fixed, options, [weak, base, strong]);
+    const groups = [weak, base, strong];
+    assert.equal(mini(fixed, { onlyOwned: true }, groups).total, 0);
+    assert.deepEqual(mini(fixed, {}, groups), mini(fixed));
+    assert.equal(mini(fixed, {colors: [3]}, groups).total, 0);
+    assert.deepEqual(mini(fixed, {predict: true}, groups), mini(fixed));
+    const result = mini(fixed, {colors: [3], predict: true}, groups);
+    assert.equal(result.prophecy, true);
     assert.equal(result.weak, false);
     assert.equal(result.total, 1);
     assert.equal(result.rows[0].missing, 2);
     assert.deepEqual(result.rows[0].a, [3]);
-    const color = mini(fixed, { ...options, colors: [3] }, [base, weak]);
+    const color = mini(fixed, { colors: [3], predict: true }, [base, weak]);
     assert.equal(color.weak, true);
     assert.equal(color.rows[0].missing, 3);
-    const simple = { ...options, mode: "simple", selected: ["特性-4"] };
+    const simple = { mode: "simple", selected: ["特性-4"], predict: true };
     const filtered = mini(fixed, simple, [weak, strong, base]);
     assert.equal(filtered.weak, true);
     assert.deepEqual(filtered.rows[0].a, [9]);
-    assert.equal(mini([1, 7], options).weak, true);
-    assert.equal(mini([1], options).total, 0);
+    assert.equal(mini([1, 7]).total, 0);
+    assert.equal(mini([1, 7], {predict: true}).weak, true);
+    assert.equal(mini([1], {predict: true}).total, 0);
 });
 
 test("reject out-of-range options without applying inactive weights", () => {

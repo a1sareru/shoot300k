@@ -7,24 +7,24 @@ const mahopaIds19 = [
     955, 956, 974, 975, 976, 977, 978
 ];
 
-// 将banner文本处理为display需要的文本
+// Format a banner code for display.
 function formatBannerText(banner, id_19 = 0) {
     let formattedBanner = `<br><span class="card-banner`;
     let bannerText = banner;
     if (!/^[a-z0-9_+]+$/.test(bannerText)) return "";
 
-    // 预处理：删去adult_前缀
+    // Strip the adult_ prefix before matching.
     if (bannerText.startsWith("adult_")) {
         bannerText = bannerText.substring(6);
     }
 
-    /* 匹配处理 */
-    // 恒常カード
+    /* Match the banner category. */
+    // Permanent pool
     if (bannerText === "kojo") {
         formattedBanner += ` card-banner-kojo">`;
         formattedBanner += `<i class='oma oma-rock'></i> <span data-i18n="card.banner.kojo">${getI18n("card.banner.kojo")}</span>`;
     }
-    // 不定期
+    // Special events
     else if (bannerText.startsWith("sanrio_")) { // sanrio (note: the season event should be excluded)
         formattedBanner += ` card-banner-special">`;
         formattedBanner += `<i class='oma oma-ribbon'></i> <span data-i18n="card.banner.sanrio">${getI18n("card.banner.sanrio")}</span>`;
@@ -38,7 +38,7 @@ function formatBannerText(banner, id_19 = 0) {
         formattedBanner += ` card-banner-special">`;
         formattedBanner += `<i class='oma oma-violin'></i> <span data-i18n="card.banner.sonatine">${getI18n("card.banner.sonatine")}</span>`;
     }
-    // 定期
+    // Recurring events
     else if (bannerText === "1st"
         || bannerText === "2nd"
         || bannerText === "3rd"
@@ -49,7 +49,7 @@ function formatBannerText(banner, id_19 = 0) {
         || bannerText === "8th"
         || bannerText === "9th"
         || bannerText === "10th"
-        // 等魔法使的约定真能活这么久再说👋
+        // Extend this list when the game reaches its 11th anniversary.
     ) { // anniversary
         let year_id = bannerText.substring(0, bannerText.length - 2);
         formattedBanner += ` card-banner-special">`;
@@ -126,7 +126,7 @@ function formatBannerText(banner, id_19 = 0) {
     return formattedBanner + `</span>`;
 }
 
-// 根据日文名获取英文名
+// Look up a character's English name by Japanese name.
 function fromNamaeGetName(namae) {
     switch (namae) {
         case "オズ": return "Oz";
@@ -204,18 +204,115 @@ function getCards() {
     });
 }
 
-function getCalculationData() {
-    return calculationRequest ??= Promise.all([getCards(), fetchJSON("solutions/full_solution.json")])
-        .then(([cards, json]) => {
+// Keep the full table in a dedicated worker. Only matching rows cross back
+// to the page, and requests from successive clicks cannot swap responses.
+function startSolverWorker() {
+    if (typeof Worker === "undefined") return null;
+    let worker;
+    try {
+        worker = new Worker("js/generate.js");
+    } catch {
+        return null;
+    }
+    const pending = new Map();
+    let next = 0;
+    function stop() {
+        if (!worker) return;
+        worker.terminate();
+        worker = null;
+        for (const task of pending.values()) {
+            clearTimeout(task.timer);
+            task.reject(new Error("Calculation worker unavailable"));
+        }
+        pending.clear();
+    }
+    worker.onerror = event => {
+        event.preventDefault();
+        stop();
+    };
+    worker.onmessageerror = stop;
+    worker.onmessage = ({data}) => {
+        const task = pending.get(data?.id);
+        if (!task || !data.result) return stop();
+        clearTimeout(task.timer);
+        pending.delete(data.id);
+        task.resolve(data.result);
+    };
+    function request(payload) {
+        return new Promise((resolve, reject) => {
+            if (!worker) return reject(new Error("Calculation worker stopped"));
+            const id = ++next;
+            pending.set(id, {resolve, reject, timer: setTimeout(stop, 10000)});
             try {
-                return {cards, groups: Solver.prepare(json, cards)};
+                worker.postMessage({id, ...payload});
+            } catch {
+                stop();
+            }
+        });
+    }
+    return {request, stop};
+}
+
+async function createCalculator() {
+    const worker = startSolverWorker();
+    let cards;
+    try {
+        cards = await getCards();
+    } catch (error) {
+        worker?.stop();
+        throw error;
+    }
+
+    // Fall back once per page session, including failures after initialization.
+    // A valid response with zero matches is a result, not a failure.
+    let backup;
+    function fallback() {
+        worker?.stop();
+        return backup ??= fetchJSON("solutions/full_solution.json").then(json => {
+            let groups;
+            try {
+                groups = Solver.orderGroups(Solver.prepare(json, cards));
             } catch (error) {
-                // The two assets can temporarily have different versions during a deploy.
-                cardRequest = null;
+                cardRequest = null; // The index and table could have different versions.
                 throw error;
             }
+            return {cards, groups, solve: (owned, options) => Solver.solve(groups, cards, owned, options)};
         }).catch(error => {
             calculationRequest = null;
             throw error;
         });
+    }
+
+    if (!worker) return fallback();
+    try {
+        const index = {};
+        for (const [id, {tags, skills}] of Object.entries(cards)) {
+            index[id] = {tags, skills: skills.map(({key}) => ({key}))};
+        }
+        await worker.request({cards: index, traits: silverTraits});
+    } catch {
+        return fallback();
+    }
+    return {
+        cards,
+        async solve(owned, options) {
+            if (!backup) {
+                try {
+                    const result = await worker.request({owned, options});
+                    result.rows = Solver.rowView(result.rows);
+                    return result;
+                } catch {
+                    // Retry this query against the build artifact below.
+                }
+            }
+            return (await fallback()).solve(owned, options);
+        }
+    };
+}
+
+function getCalculationData() {
+    return calculationRequest ??= createCalculator().catch(error => {
+        calculationRequest = null;
+        throw error;
+    });
 }

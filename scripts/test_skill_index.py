@@ -48,6 +48,7 @@ class SkillIndexTests(unittest.TestCase):
         cases = [
             ("毎ターンのスタミナ回復量が+10", "体力-1", {"value": 10}),
             ("ターン終了時、一定の確率でメインキャラのスタミナ+50", "体力-2", {"value": 50}),
+            ("ターン開始時、一定の確率でメインキャラのスタミナ+30", "体力-2", {"value": 30}),
             ("3人以上で交流すると確率でスタミナが回復。交流人数が多いほど確率と回復量が上がる",
              "体力-4", {"people": 3}),
             ("一定の確率で、リラックスの獲得時に+70％のボーナスがつく", "属性-1",
@@ -79,6 +80,26 @@ class SkillIndexTests(unittest.TestCase):
         for raw, kind, params in cases:
             with self.subTest(kind=kind):
                 self.assertEqual(parse_effect(raw), {"kind": kind, **params})
+
+    def test_turn_start_example_preserves_hidden_source_and_accepts_future_corrections(self):
+        for timing in ("終了", "開始"):
+            raw = f"ターン{timing}時、一定の確率でメインキャラのスタミナ+30"
+            card = sample(技能2类型="体力", 技能2编号="2", 技能2效果LV5=raw)
+            skill = build_skill_index({28: card})[28]["skills"][1]
+            self.assertEqual(skill["raw"], raw)
+            self.assertEqual(skill.get("example", raw), "ターン開始時、一定の確率でメインキャラのスタミナ+30")
+            self.assertEqual("example" in skill, timing == "終了")
+            self.assertNotIn("unverified", skill)
+
+    def test_pending_episode_review_only_excludes_one_example(self):
+        card = sample(技能1类型="事件发生率", 技能1编号="2",
+                      技能1效果LV5="一定の確率で、2ターン間のスポットエピソード発生率が+45%")
+        index = build_skill_index({1466: card, 11: card})
+        first, second = index[1466]["skills"]
+        self.assertEqual(first["key"], "事件发生率-2")
+        self.assertTrue(first["unverified"])
+        self.assertNotIn("unverified", second)
+        self.assertNotIn("unverified", index[11]["skills"][0])
 
     def test_unverified_keeps_wiki_key_and_original_description(self):
         raw = "一定の確率で、3ターンの間キャラエピソード発生率が+60％"

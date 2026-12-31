@@ -2,6 +2,18 @@
 
 const skillKeys = Object.keys(Solver.presets[0]);
 const guide = document.getElementById("skill-guide");
+const guideTabs = Array.from(guide.querySelectorAll('[role="tab"]'));
+
+function selectGuideTab(active) {
+    for (const tab of guideTabs) {
+        const selected = tab === active;
+        tab.tabIndex = selected ? 0 : -1;
+        tab.setAttribute("aria-selected", String(selected));
+        document.getElementById(tab.getAttribute("aria-controls")).hidden = !selected;
+    }
+    guide.querySelector(".guide-body").scrollTop = 0;
+    if (active.id === "skills-tab") showJapaneseSkillNames();
+}
 
 // Widget:S3k-v2 uses the white variant in controls. Results use the card's own icon.
 const coloredSkills = new Set(["属性-1", "属性-3", "特性-1", "交流效果-1", "交流效果-2"]);
@@ -10,8 +22,23 @@ function skillPreview(key) {
     return `<img loading="lazy" width="22" height="22" src="public/images/skills/${icon}.png" alt="">`;
 }
 
-// The calculator and prophecy use the same glossary, labels and skill order.
+// Reuse the calculator's skill order in the glossary.
 function setupSkillGuide() {
+    guideTabs.forEach((tab, index) => {
+        tab.addEventListener("click", () => selectGuideTab(tab));
+        tab.addEventListener("keydown", event => {
+            const count = guideTabs.length;
+            const next = {
+                ArrowLeft: (index + count - 1) % count,
+                ArrowRight: (index + 1) % count,
+                Home: 0, End: count - 1
+            }[event.key];
+            if (next === undefined) return;
+            event.preventDefault();
+            selectGuideTab(guideTabs[next]);
+            guideTabs[next].focus();
+        });
+    });
     const icons = {
         体力: "体力-1", 属性: "属性-2", 特性: "特性-2", 休息: "休息-1",
         交流效果: "交流效果-3", 事件发生率: "事件发生率", 成功率: "成功率-1"
@@ -31,88 +58,93 @@ function setupSkillGuide() {
                 <dt>${skillPreview(key)}<span data-i18n="skill.name.${key}"></span>
                     <small data-i18n="skill.full.${key}"></small></dt>
                 <dd><span id="help-${key}" data-i18n="skill.help.${key}"></span>
-                    <small class="guide-original" data-key="${key}" hidden>
-                        <a target="_blank" rel="noopener noreferrer"><span data-i18n="ui.original"></span> <b></b></a>
-                        <span lang="ja"></span>
-                    </small>
-                </dd>`).join("")}</dl>`;
+                    <small class="guide-ja" data-key="${key}" lang="ja"></small></dd>`).join("")}</dl>`;
         guide.querySelector(".guide-groups").append(group);
-        group.addEventListener("toggle", () => {
-            if (group.open && guide.open) group.scrollIntoView({block: "nearest"});
-        });
     }
+    const body = guide.querySelector(".guide-body");
+    body.addEventListener("toggle", event => {
+        const group = event.target;
+        if (!guide.open || !group.open || group.classList.contains("guide-intro")) return;
+        const bounds = body.getBoundingClientRect();
+        const box = group.getBoundingClientRect();
+        if (box.bottom > bounds.bottom) {
+            body.scrollTop += Math.min(box.top - bounds.top, box.bottom - bounds.bottom);
+        }
+    }, true);
     guide.addEventListener("click", event => {
         if (event.target === guide) guide.close();
     });
 }
 
-// Reuse the loaded card index. Example values belong to that card, not the whole category.
-async function showJapaneseExamples() {
-    if (document.documentElement.lang === "ja" || !guide.querySelector(".guide-original[hidden]")) return;
-    let cards;
+// Use the Japanese category name, independent of any individual card.
+async function showJapaneseSkillNames() {
+    if (document.documentElement.lang === "ja") return;
+    let ja;
     try {
-        cards = await getCards();
+        ja = await getDictionary("ja");
     } catch {
-        return; // The translated help is still available offline.
+        return; // The current language remains available offline.
     }
-    const examples = new Map();
-    for (const [id, card] of Object.entries(cards)) {
-        for (const skill of card.skills) {
-            if (skill.raw && !skill.unverified && !examples.has(skill.key)) {
-                examples.set(skill.key, {id, raw: skill.raw});
-            }
-        }
-        if (examples.size === skillKeys.length) break;
-    }
-    for (const el of guide.querySelectorAll(".guide-original")) {
-        const example = examples.get(el.dataset.key);
-        if (!example) continue;
-        el.querySelector("a").href = "https://wiki.biligame.com/mahoyaku/Card_" + example.id;
-        el.querySelector("b").textContent = "#" + example.id;
-        el.querySelector('[lang="ja"]').textContent = example.raw;
-        el.hidden = false;
+    for (const el of guide.querySelectorAll(".guide-ja")) {
+        el.textContent = ja["skill.full." + el.dataset.key];
     }
 }
 
-function showSkillGuide(mode) {
+function showSkillGuide(mode, active) {
     for (const section of guide.querySelectorAll("[data-mode]")) {
         section.hidden = !section.dataset.mode.split(" ").includes(mode);
     }
-    for (const group of guide.querySelectorAll("details")) group.open = false;
+    for (const group of guide.querySelectorAll("details")) group.open = group.classList.contains("guide-intro");
+    selectGuideTab(active);
     guide.showModal();
-    showJapaneseExamples();
-    guide.querySelector(".guide-body").scrollTop = 0;
+    active.focus({preventScroll: true});
 }
 
-function setupCalculator(tab, prophecy) {
-    tab.append(document.getElementById("calculator").content.cloneNode(true));
+function setupCalculator(tab) {
     const find = selector => tab.querySelector(selector);
     const form = find("form");
     const fields = form.elements;
     const input = fields.inventory;
-    const storage = prophecy ? "prophecyCardInput" : "cardInput";
     const settingsKey = "shoot300k." + tab.id + ".settings";
-    const restore = find(".restore-options");
     const results = find(".teams");
     const validation = find(".validation");
     const loading = find(".load-state");
     const retry = find(".retry");
-    const submit = find(".submit-btn");
-    const help = find(".open-guide");
-    help.onclick = () => showSkillGuide(fields.mode.value);
+    const submit = find("#submit-calc");
+    const predict = find("#submit-prophecy");
+    const advanced = find("#advanced-controls");
+    const activeMode = () => fields.advanced.checked ? fields.mode.value : "none";
+    for (const help of form.querySelectorAll(".open-guide")) {
+        help.onclick = () => showSkillGuide(activeMode(), document.getElementById(help.dataset.guide));
+    }
     let state;
     let version = 0;
-    let retrySubmit = false;
+    let retrySubmit;
 
-    input.id = prophecy ? "prophecy-card-input" : "card-input";
-    input.value = localStorage.getItem(storage) || "";
-    results.id = prophecy ? "prophecy-calc-results" : "calc-results";
-    results.dataset.i18n = prophecy ? "prophcy-results-original-text" : "calc-results-original-text";
-    submit.id = prophecy ? "submit-prophecy-calc" : "submit-calc";
-    submit.dataset.i18n = prophecy ? "btn.prophecy" : "btn.calc";
-    find(".missing-note").dataset.i18n = prophecy ? "calc-prophecy-line2" : "calc-desc-line2";
-    if (prophecy) find(".only-owned").remove();
-    input.oninput = () => localStorage.setItem(storage, input.value.trim());
+    // Import the old prophecy tab once, without mixing inventories or overwriting
+    // an intentionally empty calculator. Leave the original records untouched.
+    const storedInput = localStorage.getItem("cardInput");
+    input.value = storedInput ?? localStorage.getItem("prophecyCardInput") ?? "";
+    if (storedInput === null) {
+        const previousSettings = localStorage.getItem("shoot300k.prophecy.settings");
+        if (input.value || previousSettings) {
+            try {
+                if (previousSettings && !localStorage.getItem(settingsKey) && !localStorage.getItem("calcOnlyOwnedAll")) {
+                    localStorage.setItem(settingsKey, previousSettings);
+                }
+                localStorage.setItem("cardInput", input.value);
+            } catch {
+                // The old input is still usable if storage is full.
+            }
+        }
+    }
+    input.oninput = () => {
+        try {
+            localStorage.setItem("cardInput", input.value.trim());
+        } catch {
+            // Keep the current calculation usable without persistence.
+        }
+    };
 
     find(".color-options").innerHTML = colorKeys.map((key, i) => `
         <label class="swatch color-${i + 1}">
@@ -147,7 +179,8 @@ function setupCalculator(tab, prophecy) {
     // Keep both modes' preferences. Only the active mode participates in scoring.
     function settings() {
         return {
-            onlyOwned: Boolean(fields.owned?.checked),
+            onlyOwned: fields.owned.checked,
+            advanced: fields.advanced.checked,
             skills: fields.skills.checked,
             paged: fields.paged.checked,
             colors: checkedColors(),
@@ -157,9 +190,10 @@ function setupCalculator(tab, prophecy) {
             weights: Object.fromEntries(weights.map(el => [el.dataset.key, el.value.trim()]))
         };
     }
-    const defaults = settings();
+    const defaults = JSON.stringify(settings());
     function applySettings(saved) {
-        if (fields.owned) fields.owned.checked = saved.onlyOwned === true;
+        fields.owned.checked = saved.onlyOwned === true;
+        fields.advanced.checked = saved.advanced === true;
         fields.skills.checked = saved.skills === true;
         fields.paged.checked = saved.paged === true;
         const colors = Array.isArray(saved.colors) ? saved.colors : [];
@@ -177,23 +211,24 @@ function setupCalculator(tab, prophecy) {
     }
     function rememberSettings() {
         const current = settings();
-        restore.hidden = JSON.stringify(current) === JSON.stringify(defaults);
         // An incomplete edit must not overwrite the last valid value.
-        if (!validLimit(current.limit)) current.limit = previous.limit;
+        if (fields.limit.validity.badInput || !validLimit(current.limit)) current.limit = previous.limit;
         for (const key of skillKeys) {
             if (!validWeight(current.weights[key])) current.weights[key] = previous.weights[key];
         }
         previous = current;
         try {
-            if (restore.hidden) localStorage.removeItem(settingsKey);
-            else localStorage.setItem(settingsKey, JSON.stringify(current));
-            if (!prophecy) localStorage.removeItem("calcOnlyOwnedAll");
+            const serialized = JSON.stringify(current);
+            if (serialized === defaults) localStorage.removeItem(settingsKey);
+            else localStorage.setItem(settingsKey, serialized);
+            localStorage.removeItem("calcOnlyOwnedAll");
         } catch {
             // A storage quota error must not interrupt the calculation.
         }
     }
     function setMode() {
-        const mode = fields.mode.value;
+        advanced.hidden = advanced.disabled = !fields.advanced.checked;
+        const mode = activeMode();
         skillOptions.hidden = find(".skill-actions").hidden = mode === "none";
         for (const el of form.querySelectorAll(".simple, .weighted")) {
             el.hidden = !el.classList.contains(mode);
@@ -201,6 +236,7 @@ function setupCalculator(tab, prophecy) {
             if (control) control.disabled = el.hidden;
         }
     }
+    fields.advanced.oninput = setMode;
     for (const radio of fields.mode) radio.onchange = setMode;
     let saved;
     try {
@@ -210,13 +246,6 @@ function setupCalculator(tab, prophecy) {
     }
     applySettings(saved || {onlyOwned: localStorage.getItem("calcOnlyOwnedAll") === "true"});
     let previous = settings();
-    restore.hidden = JSON.stringify(previous) === JSON.stringify(defaults);
-    restore.onclick = () => {
-        applySettings(defaults);
-        find(".color-error").hidden = true;
-        form.dispatchEvent(new Event("input"));
-        submit.focus({preventScroll: true});
-    };
 
     function preset(index) {
         for (const el of weights) el.value = index == null ? "0" : Solver.presets[index][el.dataset.key];
@@ -242,10 +271,10 @@ function setupCalculator(tab, prophecy) {
 
     function readOptions() {
         const limit = fields.limit.value.trim();
-        if (!validLimit(limit)) {
+        if (fields.limit.validity.badInput || !validLimit(limit)) {
             return showError("ui.limitError", fields.limit);
         }
-        const mode = fields.mode.value;
+        const mode = activeMode();
         const scores = {};
         if (mode === "weighted") {
             for (const el of weights) {
@@ -254,7 +283,7 @@ function setupCalculator(tab, prophecy) {
             }
         }
         return {
-            prophecy, onlyOwned: Boolean(fields.owned?.checked),
+            onlyOwned: fields.owned.checked,
             limit: Number(limit), colors: checkedColors(), mode, weights: scores,
             selected: Array.from(fields.selected).filter(el => el.checked && !el.disabled).map(el => el.value)
         };
@@ -276,11 +305,13 @@ function setupCalculator(tab, prophecy) {
         const current = ++version;
         status("ui.loading");
         try {
-            const {cards, groups} = await getCalculationData();
+            const {cards, solve} = await getCalculationData();
             if (current !== version) return;
             if (query) {
+                const result = await solve(query.owned, query.options);
+                if (current !== version) return;
                 state?.observer?.disconnect();
-                state = {...query, cards, page: 1, ...Solver.solve(groups, cards, query.owned, query.options)};
+                state = {...query, cards, page: 1, ...result};
                 delete results.dataset.i18n;
                 renderPage(tab, state, goToPage);
             }
@@ -288,14 +319,15 @@ function setupCalculator(tab, prophecy) {
         } catch (error) {
             if (current !== version) return;
             console.warn(error);
-            retrySubmit = Boolean(query);
+            retrySubmit = query && (query.options.predict ? predict : submit);
             status("calc.error.load-failure");
         }
     }
 
     form.addEventListener("input", event => {
         if (event.target !== input) rememberSettings();
-        if (event.target === fields.skills) return;
+        if (event.target === fields.skills ||
+            (event.target === fields.advanced && fields.mode.value === "none")) return;
         if (event.target === fields.paged) {
             if (state) {
                 state.page = 1;
@@ -313,7 +345,7 @@ function setupCalculator(tab, prophecy) {
             state = null;
             results.replaceChildren();
             find(".result-count").textContent = "";
-            find(".weak-note").hidden = true;
+            showResultType(tab);
             for (const nav of tab.querySelectorAll(".pagination")) nav.hidden = true;
         }
     });
@@ -324,9 +356,16 @@ function setupCalculator(tab, prophecy) {
         const owned = parseOwned(input.value);
         if (!owned) return showError("calc.error.invalid-input", input);
         const options = readOptions();
-        if (options) load({owned, options});
+        if (options) {
+            options.predict = event.submitter === predict;
+            load({owned, options});
+        }
     };
-    retry.onclick = () => retrySubmit ? form.requestSubmit() : load();
+    retry.onclick = () => retrySubmit ? form.requestSubmit(retrySubmit) : load();
+    find(".prophecy-blocked button").onclick = () => {
+        state.options.predict = false;
+        goToPage(1);
+    };
     tab.addEventListener("preload", () => { if (!state && !loading.textContent) load(); });
     document.addEventListener("languagechange", () => {
         for (const label of skillOptions.querySelectorAll("label")) {
@@ -344,5 +383,4 @@ function setupCalculator(tab, prophecy) {
 }
 
 setupSkillGuide();
-setupCalculator(document.getElementById("calc"), false);
-setupCalculator(document.getElementById("prophecy"), true);
+setupCalculator(document.getElementById("calc"));

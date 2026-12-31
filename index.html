@@ -21,15 +21,12 @@
 </head>
 
 <body>
-  <!-- 固定顶部的导航栏 -->
+  <!-- Fixed top navigation -->
   <nav class="navbar">
     <a class="nav-item" href="#topPage" data-target="topPage" data-i18n="top.nav-topPage"><i class='oma oma-star'></i> 首页</a>
     <a class="nav-item" href="#selectCards" data-target="selectCards" data-i18n="top.nav-selectCards"><i
         class='oma oma-flower-playing-cards'></i> 持有卡牌</a>
     <a class="nav-item" href="#calc" data-target="calc" data-i18n="top.nav-calc"><i class='oma oma-abacus'></i> 卡组计算</a>
-    <a class="nav-item" href="#prophecy" data-target="prophecy" data-i18n="top.nav-prophecy"><i class='oma oma-crystal-ball'></i>
-      予言書(仮)</a>
-    <a class="nav-item" href="#about" data-target="about" data-i18n="top.nav-about"><i class='oma oma-shushing-face'></i> 关于</a>
   </nav>
   <div id="view-options">
     <details id="lang-switcher">
@@ -47,22 +44,14 @@
     <button id="language-error" hidden></button>
   </div>
 
-  <!-- 各个页面 -->
+  <!-- Page sections -->
   <div class="container">
     <!-- Top -->
     <div id="topPage" class="tab-content">
-      <p id="repo-last-updated" style="text-align: right;" class="komejirushi-text"></p>
-      <div style="font-size: 0.8em; text-align: center;color:#cc8eb5;">
-        <span class="decorate-with-stars">
-          画面左側の地球儀アイコンをクリックすると言語を切り替えられます。現在対応している言語：中国語（簡体字）、日本語、英語、韓国語。
-        </span><br><span class="decorate-with-stars">
-          Click the globe icon on the left to switch languages. Currently supported languages: Simplified Chinese,
-          Japanese, English, Korean.
-        </span><br><span class="decorate-with-stars">
-          화면 왼쪽의 지구본 아이콘을 클릭하면 언어를 변경할 수 있습니다. 현재 지원 언어: 중국어(간체), 일본어, 영어, 한국어.
-        </span><br><span class="decorate-with-stars">
-          点击左侧的地球图标可切换语言。当前支持：简体中文、日文、英文、韩文。
-        </span>
+      <div class="home-tools">
+        <button type="button" id="open-about" class="open-dialog" aria-controls="about" aria-haspopup="dialog"
+                data-i18n="top.about"><i class="oma oma-shushing-face"></i> 关于</button>
+        <p id="repo-last-updated" class="komejirushi-text"></p>
       </div>
       <hr>
       <div data-i18n="top.top-info">
@@ -72,250 +61,371 @@
       <br>
       <div data-i18n="top.card-annotation-note"></div>
       <h2 data-i18n="top.h2-caution"></h2>
+      <p class="home-note" data-i18n="top.image-notice"></p>
       <div data-i18n="top.h2-caution-content"></div>
+      <p class="home-note" data-i18n="top.sync-notice"></p>
       <h2><i class='oma oma-red-heart'></i> Acknowledgement</h2>
       <p>
         韓国語版の翻訳にご協力いただいた pick さんに感謝します。
       </p>
       <div data-i18n="top.korean-notice"></div>
       <div data-i18n="top.content-below-may-not-translated"></div>
-      <h2><i class='oma oma-megaphone'></i> 记事</h2>
-      <p><span style="font-weight: 900;">[2026-04-16]</span><br>
-        また、「所持カード」ページに、IDリストのインポート機能を追加しました。<br>
-        （添加了「持有卡牌」页面的卡牌 ID 列表导入功能。）
-      </p>
-      <p><span style="font-weight: 900;">[2026-04-16]</span><br>
-        4月15日のご報告ありがとうございました。修正しました。
-      </p>
-      <p><span style="font-weight: 900;">[2026-03-10]</span><br>
-        感谢热心贤者3月7日的邮件联络！<br>
-        据此修复了初始等系列等恒常卡的hint显示bug，并优化了未持有卡牌的样式显示。<br>
-        其余事项预计将在今后的更新中推进。再次感谢您的热心协助。<br>
-        ・<br>
-        3月6日のご報告ありがとうございました。<br>
-        まほパ３（南の国）の情報も反映されていますので、お手すきの際にご確認いただけると助かります！
-      </p>
-      <p><span style="font-weight: 900;">[2025-08-10]</span><br>
-        当前支持：简体中文、日文、英文、韩文（试运行中）。
-      </p>
-      <p><span style="font-weight: 900;">[2025-08-09]</span><br>
-        半自动化更新试运行中。
-      </p>
-      <p><span style="font-weight: 900;">[2025-08-08]</span><br>
-        i18n support for English has been added. You can now switch to English by clicking the flag icon at the top
-        left. The developer really doesn't know any other languages, so there are no plans to support additional
-        languages for now.<br>
-        新增 i18n 支持：英文。点击左上角的旗帜图标即可切换语言。开发者对其他语言七窍通了六窍，因此暂时没有支持更多语言的计划。
-      </p>
-      <p><span style="font-weight: 900;">[2025-08-08]</span><br>
-        <a class='my-links' href='https://gamerch.com/wizard-promise' target='_blank' rel='noopener noreferrer'>『魔法使いの約束
-          攻略Wiki（Gamerch）』</a>の雑談掲示板からのご報告ありがとうございます。カード番号1145および1146のカード情報を追加いたしました。<br>
-        感谢来自<a class='my-links' href='https://gamerch.com/wizard-promise' target='_blank'
-          rel='noopener noreferrer'>『魔法使いの約束 攻略Wiki（Gamerch）』</a>的杂谈讨论版的错误报告，已据此补充编号为1145及1146的卡牌信息。
-      </p>
-      <p><span style="font-weight: 900;">[2025-08-08]</span><br>
-        Fix a bug mentioned by a Korean user on X, which caused the card selection to not work properly when the card ID
-        is greater than 337. Thank you very much!<br>
-        X上的韩国贤者提到了选卡功能中「卡牌ID大于337时无法复制正确的卡牌序列」的bug，当前相关问题已修复。非常感谢您！
-      </p>
-      <p><span style="font-weight: 900;">[2025-08-08]</span><br>
-        <a class='my-links' href='https://gamerch.com/wizard-promise' target='_blank' rel='noopener noreferrer'>『魔法使いの約束
-          攻略Wiki（Gamerch）』</a>の管理人様に、Xにて当サイトをご紹介いただき、誠にありがとうございます。今後ともよろしくお願いいたします。<br>
-        感谢<a class='my-links' href='https://gamerch.com/wizard-promise' target='_blank'
-          rel='noopener noreferrer'>『魔法使いの約束 攻略Wiki（Gamerch）』</a>的管理人在 X 上介绍了本站点，今后也请多多关照。
-      </p>
-      <p><span style="font-weight: 900;">[2025-08-06]</span><br>
-        全站点i18n支持已完成，当前支持中文/日文。
-      </p>
-      <p><span style="font-weight: 900;">[2025-08-05]</span><br>
-        为非功能部分添加了i18n支持。
-      </p>
-      <p><span style="font-weight: 900;">[2025-08-04]</span><br>
-        卡牌图片更换为辨识度更佳的 icon 版。<br>
-        选卡界面改为即点即显示。
-      </p>
-      <p><span style="font-weight: 900;">[2025-07-21]</span><br>
-        数据更新频率从月更改为不定期更新。
-      </p>
-      <p><span style="font-weight: 900;">[2025-06-30]</span><br>
-        为结果卡组增加了筛选颜色的功能。
-      </p>
-      <p><span style="font-weight: 900;">[2025-06-21]</span><br>
-        听取热心贤者酱的建议，将持有卡牌的库存页面改为倒序展示，以便添加新库存。
-      </p>
-      <p><span style="font-weight: 900;">[2025-05-19]</span><br>
-        优化了生日卡牌的时间标注方式 <del>考虑到生日卡是从12月开始轮的</del>；<br>
-        <del>其他定时限定卡牌的标注也顺便都加上了</del><br>
-        优化了选卡界面的显示，现在可以通过点击「卡牌标题」跳转到 bwiki 的对应界面。
-      </p>
-      <p><span style="font-weight: 900;">[2025-04-28]</span><br>
-        增加了2024瓦夜活动卡牌的标注。感谢指出问题的贤者 <i class='oma oma-raising-hands'></i>
-      </p>
-      <p><span style="font-weight: 900;">[2025-04-24]</span><br>
-        已初步支持昼夜主题切换，虽然还有很多细节要修<br>
-        <del>比如说现在代码里的配色设置已经乱成了一锅粥</del><br>
-        <del>虽然说目前除了开发者以外 0 人对此有意见</del><br>
-        鉴于开发者相当缺乏美术素养，UI/配色等方面的建议大欢迎:)
-      </p>
-      <p><span style="font-weight: 900;">[2025-04-20]</span><br>
-        修正了部分卡牌的数据缺失问题。<br>
-        最近在考虑要不要做个昼夜主题支持……（画饼中）
-      </p>
-      <p><span style="font-weight: 900;">[2025-04-04]</span><br>
-        修改了数据加载的方式，应该可以减少「能够加载卡牌、但无法进行计算」的情形。<br>
-        但由于各地网络服务提供商等差异，仍无法保证 100% 消除该问题。<br>
-        必要时仍然请考虑使用魔法上网<i class='oma oma-magic-wand'></i>
-      </p>
-      <p><span style="font-weight: 900;">[2025-04-03]</span><br>
-        Update the favicon for the website.<br>
-        Attribution:
-        <a href="https://www.flaticon.com/free-icons/magic" class="my-links" title="magic icons">
-          Magic icons created by Freepik - Flaticon
-        </a>
-      </p>
-      <p><span style="font-weight: 900;">[2025-03-27]</span><br>
-        在计算页面增加了「必要时使用魔法上网<i class='oma oma-magic-wand'></i>」的提示。<br>
-        依据官方使用的キャンペーン名，修改了部分内容的表述。
-      </p>
-      <p><span style="font-weight: 900;">[2025-02-28]</span><br>
-        收到了热心贤者酱的报错邮件，据此排查并修复了计算逻辑。感谢反馈！<i class='oma oma-woman-bowing'></i> <br>
-        本次修复后库存牌组解大量增加，之前计算结果为空的贤者酱可以再试试看～
-      </p>
-      <p><span style="font-weight: 900;">[2025-02-22]</span><br>
-        对于恒常卡牌及部分特殊限定卡牌，目前两个结果页面均增加了标注。<br>
-        对于2024-04之后实装的卡牌，其所属活动/卡池类型数据由开发者人工添加，如发现问题，欢迎联系开发者 <i class='oma oma-woman-bowing'></i>
-      </p>
-      <p><span style="font-weight: 900;">[2025-02-17]</span><br>
-        <!-- <div class="plain-container"> -->
-        <!-- <div class="plain-image">
-          <img src="public/images/miscs/happyKitten.gif" alt="happy猫" />
-        </div> -->
-        <!-- <div class="plain-text"> -->
-        结果去重已完成，同时还优化了「予言書(仮)」的计算逻辑。<br>
-        或许又能多显示一些原本被错误地过滤掉的结果了（？）
-        <!-- </div> -->
-        <!-- </div> -->
-      </p>
-      <p><span style="font-weight: 900;">[2025-02-16]</span><br>
-        <!-- <div class="plain-container"> -->
-        <!-- <div class="plain-image">
-          <img src="public/images/miscs/cryingKitten.gif" alt="猫抱头痛哭" />
-        </div> -->
-        <!-- <div class="plain-text"> -->
-        准备做结果去重优化的时候意外发现了一些小错误……目前已经修完了！<br>
-        大致推了一下，受到这些 bug 影响的应该主要是「予言書(仮)」的结果，之前在该页面没有获得相关结果的贤者酱可以再试试看了<i class='oma oma-woman-bowing'></i><br>
-        <del>所以结果去重的优化就下次再做吧（闭目）</del>
-        <!-- </div> -->
-        <!-- </div> -->
-      </p>
-      <p><span style="font-weight: 900;">[2025-02-11]</span><br>
-        感谢微博 <a class="my-links" href="https://weibo.com/u/7917052807">@魔法使的约定情报站</a>
-        在接收投稿的同时还附上了详细介绍！皮下辛苦了！<br>
-        又：<del>在群里看到不是开发者一个人对着贫瘠的卡牌库存破防，于是</del>
-        初步完成了「予言書(仮)」页面，现在可以计算还差 1-2 张卡就能达成的卡组了。<br>
-        总之希望能帮上忙<i class='oma oma-heart-hands'></i> 给大家点一首「あなたと友人になれたら」♪（何
-      </p>
-      <p><span style="font-weight: 900;">[2025-02-09]</span><br>
-        <del>初步完成后拿自己的库存做测试数据，发现厨房活动抽到的 Nero 竟然贡献了唯一解，破防；于是</del>
-        正在考虑「复刻卡池规划建议」这个功能该怎么做……
-        <br>牌组的归并优化做得并不充分，但总之凑合能用；如果之后把现在使用的简易算法说明贴上来的话，会得到优化建议吗（……）
-      </p>
+      <details class="home-section" id="notes">
+        <summary><h2><i class='oma oma-megaphone'></i> 记事</h2></summary>
+        <p><span style="font-weight: 900;">[2026-04-16]</span><br>
+          また、「所持カード」ページに、IDリストのインポート機能を追加しました。<br>
+          （添加了「持有卡牌」页面的卡牌 ID 列表导入功能。）
+        </p>
+        <p><span style="font-weight: 900;">[2026-04-16]</span><br>
+          4月15日のご報告ありがとうございました。修正しました。
+        </p>
+        <p><span style="font-weight: 900;">[2026-03-10]</span><br>
+          感谢热心贤者3月7日的邮件联络！<br>
+          据此修复了初始等系列等恒常卡的hint显示bug，并优化了未持有卡牌的样式显示。<br>
+          其余事项预计将在今后的更新中推进。再次感谢您的热心协助。<br>
+          ・<br>
+          3月6日のご報告ありがとうございました。<br>
+          まほパ３（南の国）の情報も反映されていますので、お手すきの際にご確認いただけると助かります！
+        </p>
+        <p><span style="font-weight: 900;">[2025-08-10]</span><br>
+          当前支持：简体中文、日文、英文、韩文（试运行中）。
+        </p>
+        <p><span style="font-weight: 900;">[2025-08-09]</span><br>
+          半自动化更新试运行中。
+        </p>
+        <p><span style="font-weight: 900;">[2025-08-08]</span><br>
+          i18n support for English has been added. You can now switch to English by clicking the flag icon at the top
+          left. The developer really doesn't know any other languages, so there are no plans to support additional
+          languages for now.<br>
+          新增 i18n 支持：英文。点击左上角的旗帜图标即可切换语言。开发者对其他语言七窍通了六窍，因此暂时没有支持更多语言的计划。
+        </p>
+        <p><span style="font-weight: 900;">[2025-08-08]</span><br>
+          <a class='my-links' href='https://gamerch.com/wizard-promise' target='_blank' rel='noopener noreferrer'>『魔法使いの約束
+            攻略Wiki（Gamerch）』</a>の雑談掲示板からのご報告ありがとうございます。カード番号1145および1146のカード情報を追加いたしました。<br>
+          感谢来自<a class='my-links' href='https://gamerch.com/wizard-promise' target='_blank'
+            rel='noopener noreferrer'>『魔法使いの約束 攻略Wiki（Gamerch）』</a>的杂谈讨论版的错误报告，已据此补充编号为1145及1146的卡牌信息。
+        </p>
+        <p><span style="font-weight: 900;">[2025-08-08]</span><br>
+          Fix a bug mentioned by a Korean user on X, which caused the card selection to not work properly when the card ID
+          is greater than 337. Thank you very much!<br>
+          X上的韩国贤者提到了选卡功能中「卡牌ID大于337时无法复制正确的卡牌序列」的bug，当前相关问题已修复。非常感谢您！
+        </p>
+        <p><span style="font-weight: 900;">[2025-08-08]</span><br>
+          <a class='my-links' href='https://gamerch.com/wizard-promise' target='_blank' rel='noopener noreferrer'>『魔法使いの約束
+            攻略Wiki（Gamerch）』</a>の管理人様に、Xにて当サイトをご紹介いただき、誠にありがとうございます。今後ともよろしくお願いいたします。<br>
+          感谢<a class='my-links' href='https://gamerch.com/wizard-promise' target='_blank'
+            rel='noopener noreferrer'>『魔法使いの約束 攻略Wiki（Gamerch）』</a>的管理人在 X 上介绍了本站点，今后也请多多关照。
+        </p>
+        <p><span style="font-weight: 900;">[2025-08-06]</span><br>
+          全站点i18n支持已完成，当前支持中文/日文。
+        </p>
+        <p><span style="font-weight: 900;">[2025-08-05]</span><br>
+          为非功能部分添加了i18n支持。
+        </p>
+        <p><span style="font-weight: 900;">[2025-08-04]</span><br>
+          卡牌图片更换为辨识度更佳的 icon 版。<br>
+          选卡界面改为即点即显示。
+        </p>
+        <p><span style="font-weight: 900;">[2025-07-21]</span><br>
+          数据更新频率从月更改为不定期更新。
+        </p>
+        <p><span style="font-weight: 900;">[2025-06-30]</span><br>
+          为结果卡组增加了筛选颜色的功能。
+        </p>
+        <p><span style="font-weight: 900;">[2025-06-21]</span><br>
+          听取热心贤者酱的建议，将持有卡牌的库存页面改为倒序展示，以便添加新库存。
+        </p>
+        <p><span style="font-weight: 900;">[2025-05-19]</span><br>
+          优化了生日卡牌的时间标注方式 <del>考虑到生日卡是从12月开始轮的</del>；<br>
+          <del>其他定时限定卡牌的标注也顺便都加上了</del><br>
+          优化了选卡界面的显示，现在可以通过点击「卡牌标题」跳转到 bwiki 的对应界面。
+        </p>
+        <p><span style="font-weight: 900;">[2025-04-28]</span><br>
+          增加了2024瓦夜活动卡牌的标注。感谢指出问题的贤者 <i class='oma oma-raising-hands'></i>
+        </p>
+        <p><span style="font-weight: 900;">[2025-04-24]</span><br>
+          已初步支持昼夜主题切换，虽然还有很多细节要修<br>
+          <del>比如说现在代码里的配色设置已经乱成了一锅粥</del><br>
+          <del>虽然说目前除了开发者以外 0 人对此有意见</del><br>
+          鉴于开发者相当缺乏美术素养，UI/配色等方面的建议大欢迎:)
+        </p>
+        <p><span style="font-weight: 900;">[2025-04-20]</span><br>
+          修正了部分卡牌的数据缺失问题。<br>
+          最近在考虑要不要做个昼夜主题支持……（画饼中）
+        </p>
+        <p><span style="font-weight: 900;">[2025-04-04]</span><br>
+          修改了数据加载的方式，应该可以减少「能够加载卡牌、但无法进行计算」的情形。<br>
+          但由于各地网络服务提供商等差异，仍无法保证 100% 消除该问题。<br>
+          必要时仍然请考虑使用魔法上网<i class='oma oma-magic-wand'></i>
+        </p>
+        <p><span style="font-weight: 900;">[2025-04-03]</span><br>
+          Update the favicon for the website.<br>
+          Attribution:
+          <a href="https://www.flaticon.com/free-icons/magic" class="my-links" title="magic icons">
+            Magic icons created by Freepik - Flaticon
+          </a>
+        </p>
+        <p><span style="font-weight: 900;">[2025-03-27]</span><br>
+          在计算页面增加了「必要时使用魔法上网<i class='oma oma-magic-wand'></i>」的提示。<br>
+          依据官方使用的キャンペーン名，修改了部分内容的表述。
+        </p>
+        <p><span style="font-weight: 900;">[2025-02-28]</span><br>
+          收到了热心贤者酱的报错邮件，据此排查并修复了计算逻辑。感谢反馈！<i class='oma oma-woman-bowing'></i> <br>
+          本次修复后库存牌组解大量增加，之前计算结果为空的贤者酱可以再试试看～
+        </p>
+        <p><span style="font-weight: 900;">[2025-02-22]</span><br>
+          对于恒常卡牌及部分特殊限定卡牌，目前两个结果页面均增加了标注。<br>
+          对于2024-04之后实装的卡牌，其所属活动/卡池类型数据由开发者人工添加，如发现问题，欢迎联系开发者 <i class='oma oma-woman-bowing'></i>
+        </p>
+        <p><span style="font-weight: 900;">[2025-02-17]</span><br>
+          <!-- <div class="plain-container"> -->
+          <!-- <div class="plain-image">
+            <img src="public/images/miscs/happyKitten.gif" alt="Happy kitten" />
+          </div> -->
+          <!-- <div class="plain-text"> -->
+          结果去重已完成，同时还优化了「予言書(仮)」的计算逻辑。<br>
+          或许又能多显示一些原本被错误地过滤掉的结果了（？）
+          <!-- </div> -->
+          <!-- </div> -->
+        </p>
+        <p><span style="font-weight: 900;">[2025-02-16]</span><br>
+          <!-- <div class="plain-container"> -->
+          <!-- <div class="plain-image">
+            <img src="public/images/miscs/cryingKitten.gif" alt="Kitten crying with its paws over its head" />
+          </div> -->
+          <!-- <div class="plain-text"> -->
+          准备做结果去重优化的时候意外发现了一些小错误……目前已经修完了！<br>
+          大致推了一下，受到这些 bug 影响的应该主要是「予言書(仮)」的结果，之前在该页面没有获得相关结果的贤者酱可以再试试看了<i class='oma oma-woman-bowing'></i><br>
+          <del>所以结果去重的优化就下次再做吧（闭目）</del>
+          <!-- </div> -->
+          <!-- </div> -->
+        </p>
+        <p><span style="font-weight: 900;">[2025-02-11]</span><br>
+          感谢微博 <a class="my-links" href="https://weibo.com/u/7917052807">@魔法使的约定情报站</a>
+          在接收投稿的同时还附上了详细介绍！皮下辛苦了！<br>
+          又：<del>在群里看到不是开发者一个人对着贫瘠的卡牌库存破防，于是</del>
+          初步完成了「予言書(仮)」页面，现在可以计算还差 1-2 张卡就能达成的卡组了。<br>
+          总之希望能帮上忙<i class='oma oma-heart-hands'></i> 给大家点一首「あなたと友人になれたら」♪（何
+        </p>
+        <p><span style="font-weight: 900;">[2025-02-09]</span><br>
+          <del>初步完成后拿自己的库存做测试数据，发现厨房活动抽到的 Nero 竟然贡献了唯一解，破防；于是</del>
+          正在考虑「复刻卡池规划建议」这个功能该怎么做……
+          <br>牌组的归并优化做得并不充分，但总之凑合能用；如果之后把现在使用的简易算法说明贴上来的话，会得到优化建议吗（……）
+        </p>
+      </details>
 
-      <h2>🧭 站点导航</h2>
-      <del>为什么这一节反而放在最后呢？因为确实不太重要呢……</del>
-      <ul>
-        <li>「Top」：站点首页。</li>
-        <li>「持有卡牌」：选择您所持有的卡牌，生成卡牌库存字符串。</li>
-        <li>「卡组计算」：输入卡牌库存字符串，计算符合条件的卡组</li>
-        <li>「予言書(仮)」：输入卡牌库存字符串，计算还差 1-2 张卡就能达成的卡组</li>
-        <li>「关于」：关于本站点的其他信息。</li>
-      </ul>
+      <details class="home-section" id="algorithm" lang="zh">
+        <summary><h2 lang="en"><i class='oma oma-light-bulb'></i> Algorithm</h2></summary>
+        <p>（更新于 2026-03-07）</p>
 
+        <p><del>顺便解释一下为什么「予言書(仮)」里可能出现重复组合</del></p>
+
+        <h3><i class='oma oma-bullseye'></i> 目标描述</h3>
+
+        <p>通过 5 张卡牌凑出 2 种颜色的全部 14 种銀枠特性。</p>
+
+        <h3><i class='oma oma-face-with-monocle'></i> 问题的简化</h3>
+
+        <h4>１　排除稀有度为 R 和 N 的卡牌</h4>
+        <p>目前（2025-02-11） 唯一一张带有 4 个銀枠特性的 SSR 是
+        <ul>
+          <li>
+            <a href="https://wiki.biligame.com/mahoyaku/Card_378" target="_blank" rel="noopener noreferrer">
+              <img src="public/images/card_icons/Card_icon_378.png" alt="【水面に揺蕩う想い】スノウ" class="card-img"
+                onerror="this.src='https://public/images/miscs/placeholder.png';">
+            </a><span style="font-weight: 800;">【水面に揺蕩う想い】スノウ</span> （20年まほパ大雪）
+          </li>
+        </ul>
+        不过它带的是 2白1赤1紫，在不同的场合可以视作一张「白白赤」或一张「白白紫」。</p>
+        <p>
+          由于 4 张 SSR 最多也只能提供<span style="font-weight: 700;">两种颜色</span>的 12 个銀枠特性，
+          因此可知目前不可能有使用 R 卡和 N 卡的 30 万分卡组。
+        </p>
+
+        <h4>２　考察特殊情况→分析目标卡组的卡牌构成</h4>
+        <p>通常情况下，一张 SSR 会带有 2 种颜色共计 3 种銀枠特性（可记为 AAB），一张 SR 会带有 2 种颜色共计 2 种銀枠特性（可记为 AB）。</p>
+        <p>除了上面提到的这张魔法趴大雪外， 注意到的特殊情况有：
+        <ol>
+          <li>西祝祭 SSR 的銀枠被「愛嬌」占据了一个位置，所以等价于普通 SR；</li>
+          <li>同理，西祝祭 SR 等价于普通 R，在求解时应当排除；</li>
+          <li>以下 SR 携带了 2 个颜色共计 3 种銀枠特性，可以视作普通 SSR：
+            <ul>
+              <li>
+                <a href="https://wiki.biligame.com/mahoyaku/Card_177" target="_blank" rel="noopener noreferrer">
+                  <img src="public/images/card_icons/Card_icon_177.png" alt="【夢のような黄昏】スノウ" class="card-img"
+                    onerror="this.src='public/images/miscs/placeholder.png';">
+                </a><span style="font-weight: 800;">【夢のような黄昏】スノウ</span> （20年情人节 Snow）
+              </li>
+            </ul>
+          </li>
+        </ol>
+        </p>
+        <p>可以看出，特殊情况的卡牌，实际上仍然可以当作一般情况来处理<del>（换个名字罢了）</del>。
+          为便于讨论，暂时约定下文中「SSR」指「携带了当前讨论的 2 种颜色共计 3 种銀枠特性的卡牌」，
+          「SR」指「携带了当前讨论的 2 种颜色共计 2 种銀枠特性的卡牌」。</p>
+        <p>回到目标卡组的构成讨论，可以证明：
+          <span style="font-weight: 700;">对于一个 AB 双色目标卡组 ，其必然包含至少 2 张 AAX 型 SSR以及至少 2 张 BBX 型 SSR。</span>
+          下面给出该引理的简要证明思路：
+        </p>
+        <ul>
+          <li>用 5 张卡凑出 14 个 tag，说明其中至少有 4 张是一般意义上的 SSR（反证法，少于 4 张时最多只能提供 \(3\times 3+2\times 2=13\) 个銀枠特性）；</li>
+          <li>再次使用反证法：如果卡组中只有 1 张 AAB 型 SSR，则该卡组最多只能凑出 \(2\times 1+1\times 4=6\)个銀枠特性，这不符合每种颜色要凑齐 7 个銀枠特性的需求（BBA同理）。</li>
+        </ul>
+        <p>根据引理可知，每个目标卡组的构成有三种可能：
+        <ol>
+          <li>2 张 AAB 型 SSR，2 张 BBA 型 SSR，1 张 AB 型 SR 或 ABX 型 SSR；</li>
+          <li>3 张 AAB 型 SSR，1 张 BBA 型 SSR，1 张 BBX；</li>
+          <li>1 张 AAB 型 SSR，3 张 BBA 型 SSR，1 张 AAX。</li>
+        </ol>
+        </p>
+
+        <h4>３　压缩搜索空间→转化为组合方案的枚举问题</h4>
+        <p>常规的想法是使用动态规划相关的算法，并根据问题特性进行剪枝等优化。但是根据上面的结论，实际上可以将问题转化为组合方案的枚举问题。</p>
+        <p><del>开发者当然不会承认是因为动态规划和引用求解器的方案跑了一天一夜都没结束才开始被迫思考如何避免搜索空间爆炸问题。</del> </p>
+        <p>既然已经证明了关于卡组构成的以上结论，那么对于指定的两种颜色，任意抽出 2 个銀枠特性，问题便转化为如何找出可凑出两种颜色的剩下各 6 个特性的 4 张卡。</p>
+        <p>容易看出，符合条件的 4 张卡一共也只有 12 个銀枠特性，因此可以通过枚举这 4 张卡的组合方案来解决问题。</p>
+
+        <h3><i class='oma oma-magnifying-glass-tilted-left'></i> 分解步骤</h3>
+
+        <h4>１　进一步抽象问题</h4>
+        <p>对于给定的两种颜色 AB，并指定 2 个銀枠特性，求解 4 张 SSR，使之可以提供剩余的全部 12 个銀枠特性</p>
+
+        <h4>２　可能 1</h4>
+        <p>对于指定的颜色 A，每张 SSR 均携带了 1 或 2 种该色的銀枠特性，则需要将同色的 6 种特性分为 \(\{2,2,1,1\}\) 的组合后，再与另一种颜色组合。</p>
+        <p>同色 6 种特性的 \(\{2,2,1,1\}\) 组合，共有
+          \[
+          \frac{\binom{6}{2} \times \binom{4}{2} \times \binom{2}{1} \times \binom{1}{1}}{\binom{2}{1}\times\binom{1}{1}}
+          = 45
+          \]
+          种可能性；</p>
+        <p>两种颜色组合为 4 张卡牌，共有
+          \[
+          45 \times 45 \times \binom{2}{1} \times \binom{2}{1} = 8100
+          \]
+          种方案。</p>
+        <p>接下去只要对每个可能的组合检查是否有相应的卡牌即可。</p>
+        <p>双色的选取共有 \(\binom{5}{2}=10\) 种可能，指定双色的銀枠特性的选取共有\(7\times 7=49\) 种可能，故一共只需要检查
+          \[
+          8100 \times 10 \times 49 = 3969000
+          \]
+          种组合方案。</p>
+        </p>
+        <h4>３　可能 2 & 3</h4>
+        <p>假设指定了銀枠特性 A1, A2，则需要将剩下的 5 种 A 色特性分为 \(\{1,1,1,2\}\) 的组合，7 种 B 色特性分为 \(\{2,2,2,1\}\) 的组合，
+          然后再将两种颜色进行组合，得到卡牌的组合方案。
+        </p>
+        <p>A 色的 \(\{1,1,1,2\}\) 组合，共有 \(\binom{5}{2} = 10\) 种可能性；</p>
+        <p>B 色的 \(\{2,2,2,1\}\) 组合，共有
+          \[
+          \frac{\binom{7}{1} \times \binom{6}{4} \times \binom{4}{2} \times \binom{2}{2}}{3!} = 105
+          \]
+          种可能性；</p>
+        <p>
+          两种颜色组合为 4 张卡牌，共有
+          \[
+          (10 \times 105) \times (3\times 2) = 6300
+          \]
+          种方案。
+        </p>
+        <p>
+          双色的选取共有 \(\binom{5}{2}=10\) 种可能，銀枠特性的选取共有 \(\binom{7}{2}\times 2 =42\) 种可能，故一共只需要检查
+          \[
+          6300 \times 10 \times 42 = 2646000
+          \]
+          种组合方案。
+        </p>
+
+        <h4>４　数据结构</h4>
+        <p>对于每一对标签，分别存储上述的「1张提供2-标签的卡牌」和「4 张 SSR」，从而构成一系列完整卡组方案。</p>
+
+        <h3><i class='oma oma-desktop-computer'></i> 结果呈现</h3>
+        <p>接收贤者酱的输入，逐个方案进行比对，输出所有符合要求的卡组。</p>
+
+        <h3><i class='oma oma-crying-cat'></i> 最后</h3>
+        <p>如果有好心的贤者酱看出了算法的漏洞 or 有更好的优化方式，还请不吝赐教 <i class='oma oma-face-holding-back-tears'></i></p>
+      </details>
     </div>
 
 
-    <!-- 持有卡牌 -->
+    <!-- Owned cards -->
     <div id="selectCards" class="tab-content" style="margin: 10px;">
       <div class="selectCards-header">
         <div class="submit-result-container">
-          <div class="komejirushi-text" data-i18n="cardmanager.description" id="card-manager-description"></div>
           <button id="clear-selection" class="clear-btn" data-i18n="btn.clear"></button>
           <button id="toggle-sr" data-i18n="btn.select-all-sr"></button>
           <button id="filter-ssr" data-i18n="btn.only-show-ssr"></button>
           <button id="copy-result" class="copy-btn" data-i18n="btn.copy"></button>
+          <button type="button" class="open-guide open-dialog" aria-controls="picker-guide" aria-haspopup="dialog">
+            <span aria-hidden="true">?</span> <span data-i18n="guide.open"></span>
+          </button>
           <br>
           <div class="komejirushi-text">
             <span data-i18n="cardmanager.import-prefix"></span>
             <button id="apply-selection" data-i18n="btn.import"></button>
             <span data-i18n="cardmanager.import-suffix"></span>
           </div>
-          <!-- 沿用旧 ID 以保持旧版 JS 兼容性，但类型改为 textarea 以支持编辑 -->
+          <!-- Keep the original ID for older scripts and use a textarea so the list stays editable. -->
           <textarea id="selected-ids" data-label="ui.input" class="string-input-area" rows="2" data-i18n="input.placeholder"></textarea>
           <p id="card-manager-error" class="error-text" style="display: none;"></p>
         </div>
       </div>
-      <!-- 滚动区域：卡牌列表 -->
+      <!-- Scrollable card list -->
       <div class="selectCards-scrollable">
         <div id="card-list">loading...</div>
       </div>
     </div>
 
 
-    <section id="calc" class="tab-content calculator"></section>
-    <section id="prophecy" class="tab-content calculator">
-      <div class="plain-container">
-        <div class="plain-image">
-          <img src="public/images/miscs/kanryou.png" alt="予言書：完了" />
-        </div>
-        <div class="plain-text" data-i18n="prophecy-special-note"></div>
-      </div>
-      <hr>
-    </section>
-
-    <template id="calculator">
+    <section id="calc" class="tab-content calculator">
       <form novalidate>
-        <p data-i18n="calc-desc-line1"></p>
-        <div class="result-guide">
-          <p class="missing-note"></p>
-          <div data-i18n="calc-desc-line3"></div>
+        <div class="inventory-line">
+          <label for="card-input" data-i18n="calc-desc-line1"></label>
+          <button type="button" class="open-guide" data-guide="calc-tab" aria-controls="skill-guide"
+                  aria-haspopup="dialog" data-label="guide.open">
+            <span aria-hidden="true">?</span> <span id="guide-label" data-i18n="guide.open"></span>
+          </button>
         </div>
-        <textarea class="string-input-area" name="inventory" data-label="ui.input"
+        <textarea class="string-input-area" id="card-input" name="inventory" data-label="ui.input"
                   data-i18n="input.placeholder" rows="3" spellcheck="false"></textarea>
-        <div class="controls-row display-options">
-          <label class="only-owned">
-            <input type="checkbox" name="owned" id="calc-only-owned-all" />
-            <span data-i18n="calc.option.only-owned-all"></span>
-          </label>
-          <label>
-            <input type="checkbox" name="skills" />
-            <span data-i18n="ui.showSkills"></span>
-          </label>
-          <label>
-            <input type="checkbox" name="paged" />
-            <span data-i18n="ui.paged"></span>
-          </label>
-        </div>
         <div class="filter-panel">
-          <div class="controls-row">
-            <fieldset>
-              <legend data-i18n="ui.colors"></legend>
-              <div class="color-options"></div>
-            </fieldset>
-            <label class="pair-limit">
-              <span data-i18n="ui.perPair"></span>
-              <input name="limit" inputmode="numeric" type="text" data-i18n="ui.unlimited" />
+          <strong id="general-title" data-i18n="ui.general"></strong>
+          <div class="controls-row display-options" role="group" aria-labelledby="general-title">
+            <label class="only-owned">
+              <input type="checkbox" name="owned" id="calc-only-owned-all" />
+              <span data-i18n="calc.option.only-owned-all"></span>
+            </label>
+            <label>
+              <input type="checkbox" name="skills" />
+              <span data-i18n="ui.showSkills"></span>
+            </label>
+            <label>
+              <input type="checkbox" name="paged" />
+              <span data-i18n="ui.paged"></span>
             </label>
           </div>
+          <div class="color-heading">
+            <strong id="color-title" data-i18n="ui.colors"></strong>
+            <label class="pair-limit">
+              <span data-i18n="ui.perPair"></span>
+              <input name="limit" type="number" inputmode="numeric" min="1" step="1"
+                     data-i18n="ui.limitExample" aria-describedby="limit-help" />
+              <span data-i18n="ui.limitUnit"></span>
+            </label>
+          </div>
+          <div class="color-options" role="group" aria-labelledby="color-title"></div>
           <p class="hint" data-i18n="ui.colorHint"></p>
           <p role="alert" class="error-text color-error" hidden data-i18n="ui.colorsError"></p>
-          <fieldset class="skill-mode">
-            <legend>
-              <span data-i18n="ui.mode"></span>
-              <button type="button" class="open-guide" aria-controls="skill-guide" aria-haspopup="dialog"
-                      data-label="guide.open">
-                <span aria-hidden="true">?</span> <span data-i18n="guide.open"></span>
-              </button>
-            </legend>
+          <div class="advanced-toggle">
+            <label>
+              <input type="checkbox" name="advanced" aria-controls="advanced-controls" />
+              <span id="advanced-label" data-i18n="ui.mode"></span>
+            </label>
+            <button type="button" class="open-guide" data-guide="usage-tab" aria-controls="skill-guide"
+                    aria-haspopup="dialog" aria-labelledby="advanced-label guide-label">
+              <span aria-hidden="true">?</span>
+            </button>
+          </div>
+          <fieldset class="skill-mode" id="advanced-controls" data-label="ui.mode" hidden disabled>
             <div class="segments">
               <label><input type="radio" name="mode" value="none" checked /><span data-i18n="ui.none"></span></label>
               <label><input type="radio" name="mode" value="simple" /><span data-i18n="ui.simple"></span></label>
@@ -327,221 +437,134 @@
               </span>
             </div>
             <div class="skill-options" hidden></div>
+            <div data-i18n="guide.korean-notice"></div>
           </fieldset>
-          <div data-i18n="guide.korean-notice"></div>
         </div>
         <div class="controls-row action-row">
-          <button class="submit-btn" type="submit"></button>
+          <button class="submit-btn" type="submit" id="submit-calc" data-i18n="btn.calc"></button>
+          <button class="submit-btn" type="submit" id="submit-prophecy" data-i18n="btn.prophecy"></button>
           <p class="load-state" role="status"></p>
           <button class="retry" type="button" hidden data-i18n="ui.retry"></button>
-          <button class="restore-options" type="button" hidden data-i18n="ui.restoreOptions"></button>
         </div>
         <p class="error-text validation" role="alert" hidden></p>
       </form>
-      <div class="result-heading controls-row">
+      <div class="result-heading controls-row" role="status">
         <strong data-i18n="calc-results-title"></strong>
-        <span role="status" class="result-count"></span>
+        <strong data-i18n="prophecy.title" hidden></strong>
+        <span class="result-count"></span>
+      </div>
+      <div class="prophecy-blocked" hidden>
+        <p role="status"></p>
+        <button type="button" data-i18n="prophecy.showResults"></button>
       </div>
       <p class="komejirushi-text" data-i18n="magic-net-hint-zh"></p>
       <p class="weak-note" data-i18n="ui.weak" hidden></p>
       <nav class="pagination" hidden></nav>
-      <div class="teams"></div>
+      <div class="teams" id="calc-results" data-i18n="calc-results-original-text"></div>
       <nav class="pagination" hidden></nav>
-    </template>
+    </section>
 
-    <dialog id="skill-guide" aria-labelledby="guide-title">
+    <dialog id="picker-guide" class="site-dialog" aria-labelledby="picker-guide-title">
       <header>
-        <strong id="guide-title" data-i18n="guide.title"></strong>
+        <strong id="picker-guide-title" data-i18n="guide.open"></strong>
         <form method="dialog">
-          <button type="submit" data-label="guide.close" autofocus>×</button>
+          <button type="submit" data-label="guide.close">×</button>
+        </form>
+      </header>
+      <div class="guide-body" id="card-manager-description" data-i18n="cardmanager.description"></div>
+    </dialog>
+
+    <dialog id="skill-guide" class="site-dialog" data-label="guide.title">
+      <header>
+        <div role="tablist" data-label="guide.title">
+          <button type="button" role="tab" id="calc-tab" aria-controls="guide-calc"
+                  aria-selected="true" data-i18n="guide.calculation"></button>
+          <button type="button" role="tab" id="usage-tab" aria-controls="guide-usage"
+                  aria-selected="false" tabindex="-1" data-i18n="guide.filters"></button>
+          <button type="button" role="tab" id="skills-tab" aria-controls="guide-skills"
+                  aria-selected="false" tabindex="-1" data-i18n="guide.categories"></button>
+        </div>
+        <form method="dialog">
+          <button type="submit" data-label="guide.close">×</button>
         </form>
       </header>
       <div class="guide-body">
+        <section id="guide-calc" role="tabpanel" aria-labelledby="calc-tab">
+          <strong data-i18n="btn.calc"></strong>
+          <p data-i18n="calc-desc-line2"></p>
+          <strong data-i18n="btn.prophecy"></strong>
+          <p data-i18n="prophecy-special-note"></p>
+          <p data-i18n="calc-prophecy-line2"></p>
+          <strong data-i18n="guide.lookup"></strong>
+          <div data-i18n="calc-desc-line3"></div>
+        </section>
         <div data-i18n="guide.korean-notice"></div>
-        <section class="guide-intro" data-mode="none">
-          <strong data-i18n="ui.none"></strong>
-          <p data-i18n="guide.default"></p>
+        <section id="guide-usage" role="tabpanel" aria-labelledby="usage-tab" hidden>
+          <details class="guide-intro">
+            <summary>
+              <strong data-mode="none" data-i18n="ui.none"></strong>
+              <strong data-mode="simple" data-i18n="ui.simple"></strong>
+              <strong data-mode="weighted" data-i18n="ui.weighted"></strong>
+            </summary>
+            <p data-mode="none" data-i18n="guide.default"></p>
+            <p data-mode="simple" data-i18n="ui.simpleHint"></p>
+            <p data-mode="simple" data-i18n="guide.example"></p>
+            <p data-mode="weighted" data-i18n="ui.weightedHint"></p>
+            <p data-mode="weighted" data-i18n="guide.presets"></p>
+          </details>
+          <details>
+            <summary data-i18n="guide.fifthTitle"></summary>
+            <p data-i18n="guide.candidates"></p>
+            <p data-mode="simple weighted" data-i18n="guide.fifth"></p>
+          </details>
+          <details>
+            <summary data-i18n="guide.limitTitle"></summary>
+            <p id="limit-help" data-i18n="guide.limit"></p>
+          </details>
+          <details>
+            <summary data-i18n="guide.displayTitle"></summary>
+            <p data-i18n="guide.display"></p>
+            <p data-i18n="guide.reset" data-mode="simple weighted"></p>
+          </details>
         </section>
-        <section class="guide-intro" data-mode="simple">
-          <strong data-i18n="ui.simple"></strong>
-          <p data-i18n="ui.simpleHint"></p>
-          <p data-i18n="guide.example"></p>
+        <section id="guide-skills" role="tabpanel" aria-labelledby="skills-tab" hidden>
+          <p class="guide-note" data-i18n="guide.details"></p>
+          <div class="guide-groups"></div>
         </section>
-        <section class="guide-intro" data-mode="weighted">
-          <strong data-i18n="ui.weighted"></strong>
-          <p data-i18n="ui.weightedHint"></p>
-          <p data-i18n="guide.presets"></p>
-        </section>
-        <p data-i18n="guide.fifth" data-mode="simple weighted"></p>
-        <p data-i18n="guide.display"></p>
-        <p data-i18n="guide.limit"></p>
-        <strong data-i18n="guide.categories"></strong>
-        <p class="guide-note" data-i18n="guide.details"></p>
-        <div class="guide-groups"></div>
       </div>
     </dialog>
 
-    <!-- 关于 -->
-    <div id="about" class="tab-content">
-      <ul>
-        <li>
-          Emoji artwork provided by
-          <a class="my-links" href="https://openmoji.org" target="_blank">OpenMoji</a> –
-          <a class="my-links" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank">CC BY-SA 4.0</a>
-        </li>
-        <li>
-          Favicon created by
-          <a class="my-links" href="https://www.flaticon.com/authors/freepik" title="Freepik">Freepik</a>
-          from <a class="my-links" href="https://www.flaticon.com/" title="Flaticon">Flaticon</a>
-        </li>
-        <li>当ページは株式会社coly『魔法使いの約束』の画像を利用しております。 該当画像の転載・配布等は禁止しております。
-          ©coly</li>
-      </ul>
-      <h2><i class='oma oma-balance-scale'></i> Disclaimer</h2>
-      <p data-i18n="disclaimer.text"></p>
-
-      <h2><i class='oma oma-postbox'></i> Contact us</h2>
-      <span data-i18n="contact-us"></span>
-
-      <div data-i18n="top.content-below-may-not-translated"></div>
-      <h2><i class='oma oma-anchor'></i> Furthermore</h2>
-
-      <p>本站点将来可能增加的功能：暂无。 <del>欢迎许愿</del></p>
-
-      <h2><i class='oma oma-light-bulb'></i> Algorithm</h2>
-
-      <p>（更新于 2026-03-07）</p>
-
-      <p><del>顺便解释一下为什么「予言書(仮)」里可能出现重复组合</del></p>
-
-      <h3><i class='oma oma-bullseye'></i> 目标描述</h3>
-
-      <p>通过 5 张卡牌凑出 2 种颜色的全部 14 种銀枠特性。</p>
-
-      <h3><i class='oma oma-face-with-monocle'></i> 问题的简化</h3>
-
-      <h4>１　排除稀有度为 R 和 N 的卡牌</h4>
-      <p>目前（2025-02-11） 唯一一张带有 4 个銀枠特性的 SSR 是
-      <ul>
-        <li>
-          <a href="https://wiki.biligame.com/mahoyaku/Card_378" target="_blank" rel="noopener noreferrer">
-            <img src="public/images/card_icons/Card_icon_378.png" alt="【水面に揺蕩う想い】スノウ" class="card-img"
-              onerror="this.src='https://public/images/miscs/placeholder.png';">
-          </a><span style="font-weight: 800;">【水面に揺蕩う想い】スノウ</span> （20年まほパ大雪）
-        </li>
-      </ul>
-      不过它带的是 2白1赤1紫，在不同的场合可以视作一张「白白赤」或一张「白白紫」。</p>
-      <p>
-        由于 4 张 SSR 最多也只能提供<span style="font-weight: 700;">两种颜色</span>的 12 个銀枠特性，
-        因此可知目前不可能有使用 R 卡和 N 卡的 30 万分卡组。
-      </p>
-
-      <h4>２　考察特殊情况→分析目标卡组的卡牌构成</h4>
-      <p>通常情况下，一张 SSR 会带有 2 种颜色共计 3 种銀枠特性（可记为 AAB），一张 SR 会带有 2 种颜色共计 2 种銀枠特性（可记为 AB）。</p>
-      <p>除了上面提到的这张魔法趴大雪外， 注意到的特殊情况有：
-      <ol>
-        <li>西祝祭 SSR 的銀枠被「愛嬌」占据了一个位置，所以等价于普通 SR；</li>
-        <li>同理，西祝祭 SR 等价于普通 R，在求解时应当排除；</li>
-        <li>以下 SR 携带了 2 个颜色共计 3 种銀枠特性，可以视作普通 SSR：
-          <ul>
-            <li>
-              <a href="https://wiki.biligame.com/mahoyaku/Card_177" target="_blank" rel="noopener noreferrer">
-                <img src="public/images/card_icons/Card_icon_177.png" alt="【夢のような黄昏】スノウ" class="card-img"
-                  onerror="this.src='public/images/miscs/placeholder.png';">
-              </a><span style="font-weight: 800;">【夢のような黄昏】スノウ</span> （20年情人节 Snow）
-            </li>
-          </ul>
-        </li>
-      </ol>
-      </p>
-      <p>可以看出，特殊情况的卡牌，实际上仍然可以当作一般情况来处理<del>（换个名字罢了）</del>。
-        为便于讨论，暂时约定下文中「SSR」指「携带了当前讨论的 2 种颜色共计 3 种銀枠特性的卡牌」，
-        「SR」指「携带了当前讨论的 2 种颜色共计 2 种銀枠特性的卡牌」。</p>
-      <p>回到目标卡组的构成讨论，可以证明：
-        <span style="font-weight: 700;">对于一个 AB 双色目标卡组 ，其必然包含至少 2 张 AAX 型 SSR以及至少 2 张 BBX 型 SSR。</span>
-        下面给出该引理的简要证明思路：
-      </p>
-      <ul>
-        <li>用 5 张卡凑出 14 个 tag，说明其中至少有 4 张是一般意义上的 SSR（反证法，少于 4 张时最多只能提供 \(3\times 3+2\times 2=13\) 个銀枠特性）；</li>
-        <li>再次使用反证法：如果卡组中只有 1 张 AAB 型 SSR，则该卡组最多只能凑出 \(2\times 1+1\times 4=6\)个銀枠特性，这不符合每种颜色要凑齐 7 个銀枠特性的需求（BBA同理）。</li>
-      </ul>
-      <p>根据引理可知，每个目标卡组的构成有三种可能：
-      <ol>
-        <li>2 张 AAB 型 SSR，2 张 BBA 型 SSR，1 张 AB 型 SR 或 ABX 型 SSR；</li>
-        <li>3 张 AAB 型 SSR，1 张 BBA 型 SSR，1 张 BBX；</li>
-        <li>1 张 AAB 型 SSR，3 张 BBA 型 SSR，1 张 AAX。</li>
-      </ol>
-      </p>
-
-      <h4>３　压缩搜索空间→转化为组合方案的枚举问题</h4>
-      <p>常规的想法是使用动态规划相关的算法，并根据问题特性进行剪枝等优化。但是根据上面的结论，实际上可以将问题转化为组合方案的枚举问题。</p>
-      <p><del>开发者当然不会承认是因为动态规划和引用求解器的方案跑了一天一夜都没结束才开始被迫思考如何避免搜索空间爆炸问题。</del> </p>
-      <p>既然已经证明了关于卡组构成的以上结论，那么对于指定的两种颜色，任意抽出 2 个銀枠特性，问题便转化为如何找出可凑出两种颜色的剩下各 6 个特性的 4 张卡。</p>
-      <p>容易看出，符合条件的 4 张卡一共也只有 12 个銀枠特性，因此可以通过枚举这 4 张卡的组合方案来解决问题。</p>
-
-      <h3><i class='oma oma-magnifying-glass-tilted-left'></i> 分解步骤</h3>
-
-      <h4>１　进一步抽象问题</h4>
-      <p>对于给定的两种颜色 AB，并指定 2 个銀枠特性，求解 4 张 SSR，使之可以提供剩余的全部 12 个銀枠特性</p>
-
-      <h4>２　可能 1</h4>
-      <p>对于指定的颜色 A，每张 SSR 均携带了 1 或 2 种该色的銀枠特性，则需要将同色的 6 种特性分为 \(\{2,2,1,1\}\) 的组合后，再与另一种颜色组合。</p>
-      <p>同色 6 种特性的 \(\{2,2,1,1\}\) 组合，共有
-        \[
-        \frac{\binom{6}{2} \times \binom{4}{2} \times \binom{2}{1} \times \binom{1}{1}}{\binom{2}{1}\times\binom{1}{1}}
-        = 45
-        \]
-        种可能性；</p>
-      <p>两种颜色组合为 4 张卡牌，共有
-        \[
-        45 \times 45 \times \binom{2}{1} \times \binom{2}{1} = 8100
-        \]
-        种方案。</p>
-      <p>接下去只要对每个可能的组合检查是否有相应的卡牌即可。</p>
-      <p>双色的选取共有 \(\binom{5}{2}=10\) 种可能，指定双色的銀枠特性的选取共有\(7\times 7=49\) 种可能，故一共只需要检查
-        \[
-        8100 \times 10 \times 49 = 3969000
-        \]
-        种组合方案。</p>
-      </p>
-      <h4>３　可能 2 & 3</h4>
-      <p>假设指定了銀枠特性 A1, A2，则需要将剩下的 5 种 A 色特性分为 \(\{1,1,1,2\}\) 的组合，7 种 B 色特性分为 \(\{2,2,2,1\}\) 的组合，
-        然后再将两种颜色进行组合，得到卡牌的组合方案。
-      </p>
-      <p>A 色的 \(\{1,1,1,2\}\) 组合，共有 \(\binom{5}{2} = 10\) 种可能性；</p>
-      <p>B 色的 \(\{2,2,2,1\}\) 组合，共有
-        \[
-        \frac{\binom{7}{1} \times \binom{6}{4} \times \binom{4}{2} \times \binom{2}{2}}{3!} = 105
-        \]
-        种可能性；</p>
-      <p>
-        两种颜色组合为 4 张卡牌，共有
-        \[
-        (10 \times 105) \times (3\times 2) = 6300
-        \]
-        种方案。
-      </p>
-      <p>
-        双色的选取共有 \(\binom{5}{2}=10\) 种可能，銀枠特性的选取共有 \(\binom{7}{2}\times 2 =42\) 种可能，故一共只需要检查
-        \[
-        6300 \times 10 \times 42 = 2646000
-        \]
-        种组合方案。
-      </p>
-
-      <h4>４　数据结构</h4>
-      <p>对于每一对标签，分别存储上述的「1张提供2-标签的卡牌」和「4 张 SSR」，从而构成一系列完整卡组方案。</p>
-
-      <h3><i class='oma oma-desktop-computer'></i> 结果呈现</h3>
-      <p>接收贤者酱的输入，逐个方案进行比对，输出所有符合要求的卡组。</p>
-
-      <h3><i class='oma oma-crying-cat'></i> 最后</h3>
-      <p>如果有好心的贤者酱看出了算法的漏洞 or 有更好的优化方式，还请不吝赐教 <i class='oma oma-face-holding-back-tears'></i></p>
-    </div>
+    <dialog id="about" class="site-dialog" aria-labelledby="about-title">
+      <header>
+        <strong id="about-title" data-i18n="top.about"></strong>
+        <form method="dialog">
+          <button type="submit" data-label="ui.close">×</button>
+        </form>
+      </header>
+      <div class="guide-body">
+        <p lang="en">Contact: <a class="my-links" href="mailto:a1sareru@outlook.jp">a1sareru[AT]outlook.jp</a></p>
+        <div class="language-hints">
+          <p lang="zh">点击左侧的地球图标可切换语言。</p>
+          <p lang="ja">画面左側の地球儀アイコンで言語を切り替えられます。</p>
+          <p lang="en">Use the globe icon on the left to switch languages.</p>
+          <p lang="ko">화면 왼쪽의 지구본 아이콘을 누르면 언어를 바꿀 수 있습니다. (기능 변경에 따라 추가된 문구에는 기계 번역을 사용했으니, 잘못된 부분이나 개선할 점이 있으면 위 이메일 주소로 알려 주세요.)</p>
+        </div>
+        <h2 data-i18n="about.credits"></h2>
+        <p lang="en">
+          Emoji: <a class="my-links" href="https://openmoji.org" target="_blank" rel="noopener noreferrer">OpenMoji</a>
+          (<a class="my-links" href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>)<br>
+          Favicon: <a class="my-links" href="https://www.flaticon.com/authors/freepik">Freepik</a>
+          / <a class="my-links" href="https://www.flaticon.com/">Flaticon</a>
+        </p>
+        <p lang="ja">当ページは株式会社coly『魔法使いの約束』の画像を利用しております。 該当画像の転載・配布等は禁止しております。 ©coly</p>
+        <h2 data-i18n="about.disclaimer"></h2>
+        <div data-i18n="disclaimer.text"></div>
+      </div>
+    </dialog>
   </div>
 
 
-  <!-- 底栏 -->
+  <!-- Footer -->
   <footer class="bottom-bar text-center">
     <p>© 2025<span id="copyright-end"></span> とある名無し賢者. All rights waived.</p>
   </footer>
