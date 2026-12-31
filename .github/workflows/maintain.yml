@@ -40,18 +40,14 @@ jobs:
       - name: Check generated files and validate both solution formats
         run: |
           python -B scripts/maintain.py --check
-          python -B scripts/calc.py \
-            -c public/data/character_card.csv \
-            -b public/data/card_give_characteristic.csv \
-            -g public/data/card_give_characteristic_grow_list.csv \
-            -t public/data/characteristics_normal.csv -o solutions/
+          python -B scripts/build_index.py --with-solutions
           node --test tests/*.test.cjs
       - name: Commit and push validated data
         if: github.ref == 'refs/heads/main' && !inputs.dry_run
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add public/data public/images/card_icons public/images/skills scripts/maintain-log
+          git add public/data/*.csv public/images/card_icons public/images/skills scripts/maintain-log
           if ! git diff --cached --quiet; then
             git commit -m "Sync card data and icons from mahoyaku BWiki"
             git push origin HEAD:main

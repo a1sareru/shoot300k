@@ -28,12 +28,10 @@ class SnapshotTest(unittest.TestCase):
             (data / name).write_bytes(src.read_bytes().splitlines(keepends=True)[0])
         self.card = {
             "编号": 1, "稀有度": "SR", "所属角色": "Oz", "所属角色国别": "中央",
-            "名": "彼が眠っている理由", "属性": "绿", "获取方式": "普通卡池", "实装活动": "初始",
+            "名": "彼が眠っている理由", "属性": "绿", "获取方式": "普通卡池",
             "持有特性基础": "安らぎ/元気/我慢/広大", "持有特性成长": "安定/知性//古風/幸運",
             "技能1类型": "属性", "技能1编号": "1",
-            "技能1效果LV5": "一定の確率で、リラックスの獲得時に+50%のボーナスがつく",
             "技能2类型": "特性", "技能2编号": "2",
-            "技能2效果LV5": "一緒に交流すると、15%の確率で参加したパートナーキャラからの特性付与率+5%",
         }
 
     def row(self, n=1, stamp="123", **changes):
@@ -46,7 +44,9 @@ class SnapshotTest(unittest.TestCase):
         client.ask.return_value = [row]
         client.ask_pages.return_value = [[row]]
         versions = m.source_versions(client)
-        self.assertIsNone(m.fetch_cards(client, versions, self.root)[1]["实装活动顺序编号"])
+        actual = m.fetch_cards(client, versions, self.root)[1]
+        self.assertEqual(actual, self.card)
+        self.assertFalse(any("效果LV" in k or "实装活动" in k for k in client.ask_pages.call_args.args[0]))
         self.assertEqual(client.ask.call_args.kwargs["page_size"], 500)
         self.assertEqual(client.ask_pages.call_args.kwargs["page_size"], 80)
         for invalid in ([], [self.row(2)], [row, row], [self.row(stamp=None)],
@@ -58,6 +58,24 @@ class SnapshotTest(unittest.TestCase):
             client.ask_pages.return_value = invalid
             with self.assertRaises(m.SourceChanged):
                 m.fetch_cards(client, versions, self.root)
+
+    def test_low_rarities_ignore_attributes_and_both_skill_slots(self):
+        rows = [self.row(i, 稀有度=r) for i, r in enumerate(["N", "R", "SR"], 1)]
+        for row in rows[:2]:
+            row["卡牌属性"] = ["红", "绿"]
+            row["卡牌技能1类型"] = ["Unknown"]
+            row.pop("卡牌技能2编号")
+        client = Mock()
+        client.ask.return_value = rows
+        client.ask_pages.return_value = [rows]
+        fetched = m.fetch_cards(client, m.source_versions(client), self.root)
+        index = m.build_tables(self.root, self.stage, fetched)
+        self.assertEqual(list(index), [3])
+        rows = m.read_csv(self.stage / m.DATA / "character_card.csv")
+        for row in rows[:2]:
+            self.assertEqual([row[k] for k in ("attribute", "skill_1", "skill_2")], ["", "", ""])
+            self.assertEqual(row["permanent"], "1")
+        self.assertEqual(index[3]["skills"], ["属性-1", "特性-2"])
 
     def test_resume_reuses_only_whole_verified_pages(self):
         first, second, third = self.row(), self.row(2), self.row(3)
@@ -76,7 +94,7 @@ class SnapshotTest(unittest.TestCase):
         self.assertNotIn(b"not a card field", saved)
         self.assertEqual(len(json.loads(saved)["cards"]), 1)
         for bad in (dict(third, 卡牌属性=["白", "红"]), self.row(3, 持有特性成长="安定"),
-                    self.row(3, 技能2效果LV5=""), self.row(3, 获取方式="  ")):
+                    self.row(3, 技能2编号="9"), self.row(3, 获取方式="  ")):
             client.ask_pages.return_value = [[second, bad]]
             with self.assertRaises(ValueError):
                 m.update(self.root, client)
@@ -186,7 +204,9 @@ class SnapshotTest(unittest.TestCase):
                  enumerate(["普通卡池", "活动卡池→普通卡池", "活动限定卡池"], 1)}
         index = m.build_tables(self.root, self.stage, cards)
         self.assertEqual(index[1]["tags"], [32, 43])
-        self.assertEqual((self.stage / m.DATA / "permanent.txt").read_text(), "1,2")
+        self.assertEqual([c["permanent"] for c in index.values()], [True, True, False])
+        self.assertFalse((self.stage / m.DATA / "permanent.txt").exists())
+        self.assertFalse((self.stage / m.DATA / "card_index.json").exists())
         m.publish(self.root, self.stage, True)
         self.assertFalse((self.root / m.DATA / "card_index.json").exists())
         m.publish(self.root, self.stage, False)
@@ -198,7 +218,7 @@ class SnapshotTest(unittest.TestCase):
         cards[1].update(获取方式="活动报酬", 名="Conflict", 持有特性成长="安定/栄誉/古風/幸運")
         changed = self.root / "changed"
         revised = m.build_tables(self.root, changed, cards)
-        self.assertEqual((changed / m.DATA / "permanent.txt").read_text(), "2")
+        self.assertEqual([c["permanent"] for c in revised.values()], [False, True, False])
         self.assertFalse(revised[1]["permanent"])
         self.assertEqual(revised[1]["title"], index[1]["title"])
         self.assertEqual(revised[1]["tags"], [32, 334])
@@ -207,7 +227,7 @@ class SnapshotTest(unittest.TestCase):
 
     def test_incomplete_data_does_not_publish(self):
         for i, bad in enumerate([dict(属性=""), dict(持有特性基础="我慢"), dict(所属角色="No"),
-                                 dict(技能2效果LV5=None), dict(获取方式=None),
+                                 dict(技能2类型=None), dict(获取方式=None),
                                  dict(持有特性成长="安定/正直/古風/幸運")]):
             with self.assertRaises(ValueError):
                 m.build_tables(self.root, self.root / str(i), {1: dict(self.card, **bad)})

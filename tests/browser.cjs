@@ -1,6 +1,6 @@
 // Manual regression: node tests/browser.cjs
 // Playwright may be supplied via NODE_PATH. TEST_BROWSER selects a Chromium executable.
-// Build the solutions first, or point SOLUTIONS_DIR at the matching build.
+// Build the card index and solutions first. SOLUTIONS_DIR may point at a matching build.
 "use strict";
 
 const assert = require("node:assert/strict");
@@ -15,7 +15,7 @@ const solutions = fs.realpathSync(process.env.SOLUTIONS_DIR || path.join(root, "
 const indexPath = "/public/data/card_index.json";
 const solutionPath = "/solutions/full_solution.json";
 const workerPath = "/js/generate.js";
-const cards = require(path.join(root, indexPath));
+const {cards, traits} = require(path.join(root, indexPath));
 const corrections = "10,249,732,1214,1643";
 const selected = "1643,1214,732,249,10";
 const types = {
@@ -73,7 +73,7 @@ async function session(browser, mobile) {
     await page.context().route("**/*", async route => {
         const {origin: host, pathname, searchParams} = new URL(route.request().url());
         if (host !== origin) return route.abort();
-        if (/\.(css|js)$/.test(pathname)) assetVersions.add(searchParams.get("v"));
+        if (/\.(css|js)$/.test(pathname) || pathname === indexPath) assetVersions.add(searchParams.get("v"));
         requests.push(pathname);
         if (fail.has(pathname)) return route.fulfill({status: 503, body: "offline"});
         if (paused.has(pathname)) await paused.get(pathname);
@@ -101,8 +101,8 @@ async function session(browser, mobile) {
     const done = async () => {
         await page.close();
         assert.deepEqual(errors, []);
-        assert.equal(assetVersions.size, 1, "Styles, scripts and workers must share a cache version");
-        assert.ok([...assetVersions][0], "Missing asset version");
+        assert.deepEqual([...assetVersions], ["0.3"], "Styles, scripts, workers and index must share a cache version");
+        assert.ok(!requests.some(name => name.endsWith(".csv") || name.endsWith("/permanent.txt")));
     };
     await page.goto(origin);
     assert.equal(await find("#copyright-end").textContent(), await page.evaluate(() => "-" + new Date().getFullYear()));
@@ -192,13 +192,11 @@ async function skillHelp(browser, mobile) {
     }
     const names = Object.keys(require("../js/solver.js").presets[0]);
     const categories = new Set(names.map(key => key.split("-")[0]));
-    const previews = new Map();
-    for (const {skills} of Object.values(cards)) {
-        for (const {key, icon} of skills) {
-            if (icon && (!previews.has(key) || icon.endsWith("-白.png"))) previews.set(key, icon);
-        }
-    }
-    const icons = names.map(key => previews.get(key));
+    const icons = names.map(key => {
+        if (key.startsWith("事件发生率-")) return "事件发生率.png";
+        const white = key + "-白.png";
+        return fs.existsSync(path.join(root, "public/images/skills", white)) ? white : key + ".png";
+    });
     const checkIcons = async images => {
         assert.deepEqual(await images.evaluateAll(async imgs => {
             await Promise.all(imgs.map(img => img.decode()));
@@ -517,7 +515,10 @@ async function desktop(browser) {
         const before = await card.locator(".card-skills").innerHTML();
         await skill.click();
         assert.equal(await card.locator(".card-skills").innerHTML(), before);
-        assert.ok(!before.includes(cards[71].skills[0].raw));
+        assert.deepEqual(await card.locator(".card-skill").allTextContents(),
+            cards[71].skills.map(key => dict["skill.name." + key]));
+        assert.deepEqual(await card.locator(".trait > span").allTextContents(),
+            cards[71].tags.map(id => traits[id][1]));
         assert.ok(await card.locator(".trait img").first().isVisible());
         assert.ok(await card.locator(".trait > span").first().isHidden());
         await width(lang);

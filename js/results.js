@@ -1,30 +1,27 @@
 "use strict";
 
-const colorNames = ["白", "红", "绿", "蓝", "紫"];
 const colorKeys = ["white", "red", "green", "blue", "purple"].map(name => "result.filter." + name);
 
-function skillHTML(skill) {
-    const name = getI18n("skill.name." + skill.key, {}, getI18n("skill.unknown"));
-    const icon = skill.icon
-        ? `<img loading="lazy" src="public/images/skills/${encodeURIComponent(skill.icon)}" alt="">` : "";
-    return `<span class="card-skill">${icon}<span>${escapeHTML(name)}</span></span>`;
+// BWiki uses a white preview for color-specific skills and the actual attribute on cards.
+const coloredSkills = new Set(["属性-1", "属性-3", "特性-1", "交流效果-1", "交流效果-2"]);
+function skillIconName(key, attribute = "白") {
+    if (key.startsWith("事件发生率-")) return "事件发生率.png";
+    return coloredSkills.has(key) ? `${key}-${attribute}.png` : `${key}.png`;
 }
 
-// Keep the fixed 35 silver traits available without another request. Tested against characteristics_normal.csv.
-const silverTraits = {
-    7: [1, "信念"], 8: [1, "祝福"], 9: [1, "純粋"], 179: [1, "貫禄"], 180: [1, "指導力"], 334: [1, "栄誉"], 335: [1, "理想"],
-    19: [2, "希望"], 20: [2, "情熱"], 21: [2, "熱血"], 185: [2, "絢爛"], 186: [2, "審美眼"], 340: [2, "独創"], 341: [2, "豪奢"],
-    31: [3, "堅実"], 32: [3, "古風"], 33: [3, "楽観"], 191: [3, "愛着"], 192: [3, "親密"], 346: [3, "朴訥"], 347: [3, "柔和"],
-    43: [4, "知性"], 44: [4, "忠実"], 45: [4, "自由"], 197: [4, "感傷"], 198: [4, "質実"], 352: [4, "謙虚"], 353: [4, "几帳面"],
-    55: [5, "意地悪"], 56: [5, "芸術"], 57: [5, "奔放"], 203: [5, "強靭"], 204: [5, "執着"], 358: [5, "君臨"], 359: [5, "鮮烈"]
-};
+function skillHTML(key, attribute) {
+    const name = getI18n("skill.name." + key, {}, getI18n("skill.unknown"));
+    const icon = encodeURIComponent(skillIconName(key, attribute));
+    return `<span class="card-skill"><img loading="lazy" src="public/images/skills/${icon}" alt=""><span>${escapeHTML(name)}</span></span>`;
+}
 
-function traitTags(tags) {
+function traitTags(tags, traits) {
     return tags.map(id => {
-        const [color, name] = silverTraits[id] || [0, "#" + id];
+        const [color, name] = traits[id] || [0, "#" + id];
+        const label = escapeHTML(name);
         return `<span class="trait color-${color}" lang="ja">
-            <img loading="lazy" width="54" height="21" src="public/images/characteristics/${id}.png" alt="${name}">
-            <span>${name}</span></span>`;
+            <img loading="lazy" width="54" height="21" src="public/images/characteristics/${id}.png" alt="${label}">
+            <span>${label}</span></span>`;
     }).join("");
 }
 
@@ -42,9 +39,9 @@ function teamCard(id, state, best, candidate) {
             </a>
             <figcaption>${formatCardCaption(card, id, attribute)}</figcaption>
         </figure>
-        ${candidate ? "" : `<div class="team-tags">${traitTags(card.tags)}</div>`}
+        ${candidate ? "" : `<div class="team-tags">${traitTags(card.tags, state.traits)}</div>`}
         ${best ? `<span class="best" role="img" aria-label="${escapeHTML(getI18n("ui.best"))}">★</span>` : ""}
-        <div class="card-skills">${card.skills.map(skillHTML).join("")}</div>
+        <div class="card-skills">${card.skills.map(key => skillHTML(key, card.attribute)).join("")}</div>
     </div>`;
 }
 
@@ -56,7 +53,7 @@ function teamHTML(row, state, rank) {
     const choice = row.a.length > 1;
     const hasScoreGap = row.best.length > 0 && row.best.length < row.a.length;
     const candidates = row.a.map(id => teamCard(id, state, hasScoreGap && row.best.includes(id), choice)).join("");
-    const choices = choice ? `<div class="candidate-label">${traitTags(row.t)} <span>${getI18n("ui.candidates")}</span></div>
+    const choices = choice ? `<div class="candidate-label">${traitTags(row.t, state.traits)} <span>${getI18n("ui.candidates")}</span></div>
         <div class="team-grid candidates">${candidates}</div>` : "";
     return `<article class="result-group" data-colors="${row.c.join(",")}">
         <header><b>#${rank}</b> ${colors}<span>${missing}</span><strong class="team-score">${score}</strong></header>

@@ -184,24 +184,53 @@ async function fetchJSON(path) {
     return response.json();
 }
 
+const colorNames = ["白", "红", "绿", "蓝", "紫"];
+
+function validateCardIndex(index) {
+    const {cards, traits} = index || {};
+    const validId = id => /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id));
+    if (!traits || Array.isArray(traits)) throw new Error("Missing silver traits");
+    const counts = colorNames.map(() => 0);
+    for (const [id, trait] of Object.entries(traits)) {
+        if (!validId(id) || !Array.isArray(trait) || trait.length !== 2 ||
+            !Number.isInteger(trait[0]) || trait[0] < 1 || trait[0] > counts.length ||
+            typeof trait[1] !== "string" || !trait[1].trim()) {
+            throw new Error("Invalid silver trait: " + id);
+        }
+        counts[trait[0] - 1]++;
+    }
+    if (counts.some(count => count !== 7)) throw new Error("Expected seven silver traits per color");
+    const entries = Object.entries(cards || {});
+    if (Array.isArray(cards) || !entries.length) throw new Error("Empty card index");
+    const knownSkills = new Set(Object.keys(Solver.presets[0]));
+    for (const [id, card] of entries) {
+        if (!validId(id) || ![3, 4].includes(card?.rarity) || !colorNames.includes(card.attribute) ||
+            typeof card.title !== "string" || !card.title.trim() || typeof card.series !== "string" ||
+            typeof card.permanent !== "boolean" || !Array.isArray(card.tags) || !card.tags.length ||
+            new Set(card.tags).size !== card.tags.length ||
+            !card.tags.every(tag => Number.isSafeInteger(tag) && Array.isArray(traits[tag])) ||
+            !Array.isArray(card.skills) || card.skills.length !== 2 ||
+            !card.skills.every(key => knownSkills.has(key))) {
+            throw new Error("Invalid card: " + id);
+        }
+    }
+    return index;
+}
+
 // Cache promises from the first request. Failed reads must be retryable.
 let cardRequest;
 let calculationRequest;
-function getCards() {
-    return cardRequest ??= fetchJSON("public/data/card_index.json").then(cards => {
-        if (!cards || !Object.keys(cards).length || !Object.entries(cards).every(([id, card]) =>
-            /^[1-9]\d*$/.test(id) && [3, 4].includes(card.rarity) &&
-            typeof card.title === "string" && typeof card.series === "string" &&
-            typeof card.permanent === "boolean" && Array.isArray(card.tags) &&
-            card.tags.every(Number.isSafeInteger) && card.skills?.length === 2 &&
-            card.skills.every(skill => typeof skill.key === "string" && skill.effect?.kind))) {
-            throw new Error("Invalid card index");
-        }
-        return cards;
-    }).catch(error => {
-        cardRequest = null;
-        throw error;
-    });
+function getCardIndex() {
+    return cardRequest ??= fetchJSON("public/data/card_index.json?v=0.3")
+        .then(validateCardIndex)
+        .catch(error => {
+            cardRequest = null;
+            throw error;
+        });
+}
+
+async function getCards() {
+    return (await getCardIndex()).cards;
 }
 
 // Keep the full table in a dedicated worker. Only matching rows cross back
@@ -210,7 +239,7 @@ function startSolverWorker() {
     if (typeof Worker === "undefined") return null;
     let worker;
     try {
-        worker = new Worker("js/generate.js?v=0.2");
+        worker = new Worker("js/generate.js?v=0.3");
     } catch {
         return null;
     }
@@ -255,9 +284,9 @@ function startSolverWorker() {
 
 async function createCalculator() {
     const worker = startSolverWorker();
-    let cards;
+    let cards, traits;
     try {
-        cards = await getCards();
+        ({cards, traits} = await getCardIndex());
     } catch (error) {
         worker?.stop();
         throw error;
@@ -276,7 +305,7 @@ async function createCalculator() {
                 cardRequest = null; // The index and table could have different versions.
                 throw error;
             }
-            return {cards, groups, solve: (owned, options) => Solver.solve(groups, cards, owned, options)};
+            return {cards, traits, groups, solve: (owned, options) => Solver.solve(groups, cards, owned, options)};
         }).catch(error => {
             calculationRequest = null;
             throw error;
@@ -287,14 +316,15 @@ async function createCalculator() {
     try {
         const index = {};
         for (const [id, {tags, skills}] of Object.entries(cards)) {
-            index[id] = {tags, skills: skills.map(({key}) => ({key}))};
+            index[id] = {tags, skills};
         }
-        await worker.request({cards: index, traits: silverTraits});
+        await worker.request({cards: index, traits});
     } catch {
         return fallback();
     }
     return {
         cards,
+        traits,
         async solve(owned, options) {
             if (!backup) {
                 try {

@@ -6,13 +6,12 @@ const path = require("node:path");
 const fs = require("node:fs");
 const vm = require("node:vm");
 const { presets } = require("../js/solver.js");
-const cards = require("../public/data/card_index.json");
+const {cards, traits} = require("../public/data/card_index.json");
 
 const dictionaries = Object.fromEntries(["zh", "ja", "en", "kr"]
     .map(lang => [lang, require("../lang/" + lang + ".json")]));
 const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 const params = text => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
-const colors = { 白: "white", 红: "red", 绿: "green", 蓝: "blue", 紫: "purple" };
 
 // Use the same language detection and result markup as the browser.
 function runtime(dict) {
@@ -35,7 +34,7 @@ test("all four locales have the same keys and interpolation parameters", () => {
 });
 
 test("HTML labels and calculator messages have translations", () => {
-    const keys = new Set(["info.repo-last-failure", "info.data-last-fail", "skill.unknown", "skill.unverified"]);
+    const keys = new Set(["info.repo-last-failure", "info.data-last-fail", "skill.unknown"]);
     for (const match of read("index.html").matchAll(/data-(?:i18n|label)=["']([^"']+)["']/g)) {
         keys.add(match[1]);
     }
@@ -44,6 +43,9 @@ test("HTML labels and calculator messages have translations", () => {
         for (const match of read("js/" + script).matchAll(literals)) keys.add(match[1]);
     }
     for (const key of keys) assert.ok(dictionaries.zh[key], key);
+    for (const color of ["white", "red", "green", "blue", "purple"]) {
+        assert.ok(dictionaries.zh["result.filter." + color]);
+    }
 });
 
 test("guide examples use the visible skill, sorting and preset labels", () => {
@@ -94,47 +96,32 @@ test("localized help keeps card lookup links and the Korean correction address",
     }
 });
 
-test("Japanese skill labels and effect templates match the card data", () => {
+test("Japanese skill labels keep the rest and interaction bonuses distinct", () => {
     const ja = dictionaries.ja;
     assert.equal(ja["skill.name.成功率-1"], "成功→大成功");
     assert.match(ja["skill.full.成功率-1"], /交流の成功が大成功に変化/);
     assert.equal(ja["skill.name.休息-1"], "「休む」大成功率↑");
     assert.match(ja["skill.full.休息-1"], /休む.*大成功率/);
-    const skills = Object.values(cards).flatMap(c => c.skills).filter(s => !s.unverified);
-    const conditions = [/一緒に交流/, /パート開始時/, /ターン開始時/, /ターン終了時/, /良好/, /絶好調/, /交流タイプ/];
-    for (const {key, raw, example = raw} of skills) {
-        const effect = ja["skill.effect." + key];
-        for (const condition of conditions) {
-            assert.equal(condition.test(effect), condition.test(example), key + " " + example);
-        }
-    }
-    for (const key of ["休息-1", "成功率-2"]) {
-        const effects = skills.filter(skill => skill.key === key);
-        assert.deepEqual(new Set(effects.map(s => !!s.effect.conditional)), new Set([true, false]));
-        assert.match(ja["skill.effect." + key + ".conditional"], /一定の確率/);
-        assert.match(dictionaries.kr["skill.effect." + key + ".conditional"], /일정 확률/);
-    }
+    assert.match(ja["skill.full.特性-2"], /一緒に交流/);
+    assert.match(ja["skill.full.特性-3"], /良好/);
+    assert.match(ja["skill.full.特性-4"], /絶好調/);
+    assert.match(ja["skill.full.交流效果-2"], /交流タイプ/);
 });
 
-test("skill titles and effects distinguish part start, turn start and per-turn recovery", () => {
+test("skill titles distinguish part start, turn start and per-turn recovery", () => {
     const timing = {
         zh: [/轮次开始时/, /回合开始时/, /每回合/, /开始时|结束时/],
         ja: [/パート開始時/, /ターン開始時/, /毎ターン/, /開始時|終了時/],
         en: [/start of (?:a|each) part/i, /start of (?:a|each) turn/i, /each turn/i, /start|end/i],
         kr: [/파트(?: 시작 시|가 시작될 때)/, /턴 시작 시/, /매 턴/, /시작|종료/],
     };
-    const lowStamina = {zh: /体力较低/, ja: /スタミナが少な/, en: /running low|low on stamina/i, kr: /스태미나가 낮/};
     for (const [lang, dict] of Object.entries(dictionaries)) {
         const [partStart, turnStart, everyTurn, specificTime] = timing[lang];
-        assert.match(dict["skill.effect.体力-2"], lowStamina[lang], lang);
-        for (const field of ["full", "effect"]) {
-            assert.match(dict[`skill.${field}.体力-1`], everyTurn);
-            assert.doesNotMatch(dict[`skill.${field}.体力-1`], specificTime);
-            for (const key of ["属性-3", "特性-1", "体力-2"]) {
-                const label = `skill.${field}.${key}`;
-                assert.match(dict[label], key === "体力-2" ? turnStart : partStart, lang + " " + label);
-            }
-        }
+        assert.match(dict["skill.full.体力-1"], everyTurn);
+        assert.doesNotMatch(dict["skill.full.体力-1"], specificTime);
+        assert.match(dict["skill.full.体力-2"], turnStart);
+        assert.match(dict["skill.full.属性-3"], partStart);
+        assert.match(dict["skill.full.特性-1"], partStart);
     }
 });
 
@@ -152,12 +139,12 @@ test("English distinguishes interaction types, parameter bonuses and attributes"
     assert.doesNotMatch(Object.values(en).join(" "), /\b(?:traits?|stats?|mishaps?|main character|a attribute)\b/i);
     assert.equal(en["skill.name.事件发生率-3"], "All EP");
     assert.equal(en["skill.name.成功率-2"], "failure↓");
-    assert.match(en["skill.effect.特性-1"], /attribute.*rarity/i);
-    assert.match(en["skill.effect.体力-2"], /main partner/i);
+    assert.match(en["skill.full.特性-1"], /attribute/i);
+    assert.match(en["skill.full.特性-2"], /partner joins an interaction/i);
     assert.match(en["skill.full.交流效果-2"], /interaction type/i);
     assert.doesNotMatch(en["skill.full.交流效果-2"], /partner/i);
-    for (const key of ["特性-2", "交流效果-1", "交流效果-3", "成功率-1", "成功率-2"]) {
-        assert.match(en["skill.effect." + key], /partner joins an interaction/i, key);
+    for (const key of ["交流效果-1", "交流效果-3"]) {
+        assert.match(en["skill.full." + key], /interaction.*parameter/i, key);
     }
 });
 
@@ -181,12 +168,12 @@ test("the skill guide uses short and full names without extra descriptions", () 
     const keys = new Set(presets.flatMap(preset => Object.keys(preset)));
     assert.equal(dictionaries.zh["skill.name.属性-3"], "+50");
     for (const [lang, dict] of Object.entries(dictionaries)) {
-        assert.ok(!Object.keys(dict).some(key => key.startsWith("skill.help.")), lang);
+        assert.ok(!Object.keys(dict).some(key => /^skill\.(help|effect|stat)\./.test(key)), lang);
         const labels = new Set();
         for (const key of keys) {
             const name = dict["skill.name." + key];
             const full = dict["skill.full." + key];
-            assert.ok(name && full && dict["skill.effect." + key], lang + " " + key);
+            assert.ok(name && full, lang + " " + key);
             assert.ok(!labels.has(name), lang + " " + key);
             labels.add(name);
             if (lang !== "zh") assert.doesNotMatch(name + full, /[0-9０-９]/);
@@ -198,15 +185,25 @@ test("every silver trait label and color matches the source table", () => {
     const source = read("public/data/characteristics_normal.csv").trim().split(/\r?\n/);
     const expected = Object.fromEntries(source.slice(1).map(row => row.split(","))
         .filter(row => row[3] === "3").map(([id, title, color]) => [id, [+color, title]]));
-    const actual = vm.runInContext("JSON.stringify(silverTraits)", runtime(dictionaries.zh));
-    assert.deepEqual(JSON.parse(actual), expected);
+    assert.deepEqual(traits, expected);
+    const {traitTags} = runtime(dictionaries.zh);
+    for (const [id, [color, name]] of Object.entries(expected)) {
+        const html = traitTags([Number(id)], traits);
+        assert.ok(html.includes(`class="trait color-${color}"`));
+        assert.ok(html.includes(`/${id}.png" alt="${name}"`));
+        assert.ok(html.includes(`<span>${name}</span>`));
+    }
+    const edited = traitTags([7], {7: [5, "A & <B>"]});
+    assert.match(edited, /color-5/);
+    assert.match(edited, /A &amp; &lt;B&gt;/);
+    assert.doesNotMatch(edited, /<B>/);
 });
 
 test("stars only mark the leading fifth cards when alternatives score differently", () => {
     for (const dict of Object.values(dictionaries)) {
         const {teamHTML} = runtime(dict);
         for (const mode of ["simple", "weighted"]) {
-            const state = {cards, owned: new Set(), options: {mode}};
+            const state = {cards, traits, owned: new Set(), options: {mode}};
             const render = (a, best) => teamHTML({
                 q: [204, 937, 1243, 1562], a, best, c: [1, 2], t: [7, 19], missing: 1, score: 5
             }, state, 1);
@@ -227,11 +224,11 @@ test("stars only mark the leading fifth cards when alternatives score differentl
 test("result cards only use non-interactive icons and short names in all locales", () => {
     for (const dict of Object.values(dictionaries)) {
         const {skillHTML} = runtime(dict);
-        for (const {skills} of Object.values(cards)) {
+        for (const {skills, attribute} of Object.values(cards)) {
             for (const skill of skills) {
-                const html = skillHTML(skill);
+                const html = skillHTML(skill, attribute);
                 assert.doesNotMatch(html, /<button|<details|title=|aria-expanded|Lv\.5/);
-                assert.equal(html.replace(/<[^>]*>/g, ""), dict["skill.name." + skill.key] || dict["skill.unknown"]);
+                assert.equal(html.replace(/<[^>]*>/g, ""), dict["skill.name." + skill]);
             }
         }
     }
@@ -243,31 +240,20 @@ test("result cards only use non-interactive icons and short names in all locales
     assert.match(dictionaries.kr["skill.name.交流效果-2"], /교류 타입/);
 });
 
-test("Lv.5 translations consume the actual effect parameters including conditional variants", () => {
-    const skills = Object.values(cards).flatMap(card => card.skills);
-    for (const [lang, dict] of Object.entries(dictionaries)) {
-        const { getI18n } = runtime(dict);
-        for (const [color, suffix] of Object.entries(colors)) {
-            assert.ok(dict["result.filter." + suffix] && dict["skill.stat." + color]);
-        }
-        for (const skill of skills) {
-            const { kind, conditional, ...values } = skill.effect;
-            if (kind === "unknown") {
-                assert.ok(skill.unverified);
-                continue;
-            }
-            const key = "skill.effect." + kind + (conditional ? ".conditional" : "");
-            assert.ok(dict[key], lang + " " + key);
-            assert.deepEqual(params(dict[key]), Object.keys(values).sort(), lang + " " + key);
-            if (values.target) values.target = kind === "特性-1"
-                ? dict["result.filter." + colors[values.target]] : dict["skill.stat." + values.target];
-            const text = getI18n(key, values);
-            assert.notEqual(text, dict["skill.unknown"]);
-            assert.doesNotMatch(text, /[{}]|undefined/);
-            for (const [name, value] of Object.entries(values)) {
-                const expected = String(value);
-                assert.ok(expected && text.includes(expected), lang + " " + key + " " + name);
-            }
-        }
+test("result icons use the Wiki filename for each card attribute", () => {
+    const {teamCard} = runtime(dictionaries.zh);
+    const state = {cards, traits, owned: new Set()};
+    const colored = new Set(["属性-1", "属性-3", "特性-1", "交流效果-1", "交流效果-2"]);
+    const files = new Set(fs.readdirSync(path.join(__dirname, "../public/images/skills")));
+    for (const [id, {skills, attribute}] of Object.entries(cards)) {
+        const html = teamCard(id, state, false, false);
+        const actual = [...html.matchAll(/class="card-skill"><img [^>]*src="public\/images\/skills\/([^"]+)"/g)]
+            .map(match => decodeURIComponent(match[1]));
+        assert.deepEqual(actual, skills.map(key => {
+            if (colored.has(key)) return key + "-" + attribute + ".png";
+            if (key.startsWith("事件发生率-")) return "事件发生率.png";
+            return key + ".png";
+        }), id);
+        for (const file of actual) assert.ok(files.has(file), file);
     }
 });

@@ -6,7 +6,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const Solver = require("../js/solver.js");
-const cards = require("../public/data/card_index.json");
+const index = require("../public/data/card_index.json");
+const {cards, traits} = index;
+const indexURL = "public/data/card_index.json?v=0.3";
 
 function runtime(fetch) {
     const context = vm.createContext({fetch, Solver, getI18n: key => key});
@@ -31,21 +33,58 @@ test("the new acquisition rule overrides even a legacy kojo banner", () => {
     assert.match(html, /card.banner.not-kojo/);
     assert.doesNotMatch(html, /card.banner.kojo/);
     assert.match(formatCardCaption({...sample, permanent: true}, 337), /card.banner.kojo/);
-    for (const card of Object.values(cards)) {
-        assert.equal(card.permanent, ["普通卡池", "活动卡池→普通卡池"].includes(card.acquisition));
+    assert.equal(cards[4].permanent, true);
+    assert.equal(cards[765].permanent, false);
+});
+
+test("the compact index contains only playable cards, skill keys and linked silver traits", () => {
+    const keys = new Set(Object.keys(Solver.presets[0]));
+    const fields = ["attribute", "permanent", "rarity", "series", "skills", "tags", "title"];
+    assert.deepEqual(Object.keys(index).sort(), ["cards", "traits"]);
+    for (const [id, card] of Object.entries(cards)) {
+        assert.deepEqual(Object.keys(card).sort(), fields, id);
+        assert.ok([3, 4].includes(card.rarity), id);
+        assert.equal(card.skills.length, 2, id);
+        for (const key of card.skills) assert.ok(keys.has(key), id + " " + key);
+        assert.equal(new Set(card.tags).size, card.tags.length, id);
+        for (const tag of card.tags) assert.ok(traits[tag], id + " " + tag);
     }
 });
 
-test("reviewed card slots use the Widget category keys and verified durations", () => {
-    assert.deepEqual(cards[765].skills.map(s => s.key), ["事件发生率-2", "休息-1"]);
-    const figaro = cards[1466].skills[0];
-    assert.equal(figaro.key, "事件发生率-1");
-    assert.deepEqual(figaro.effect, {kind: "事件发生率-1", turns: 2, value: 45});
-    assert.equal(figaro.unverified, undefined);
-    assert.equal(cards[84].skills[0].key, "事件发生率-1");
-    assert.equal(cards[654].skills[0].effect.target, "绿");
-    assert.equal(cards[100].skills[1].key, "交流效果-3");
-    for (const id of [145, 512]) assert.equal(cards[id].skills[1].effect.turns, 3);
+test("reviewed cards retain their Wiki skill slots and attributes", () => {
+    assert.deepEqual(cards[765].skills, ["事件发生率-2", "休息-1"]);
+    assert.deepEqual(cards[1466].skills, ["事件发生率-1", "属性-1"]);
+    for (const id of [84, 1101]) assert.equal(cards[id].skills[0], "事件发生率-1");
+    for (const id of [145, 512]) assert.equal(cards[id].skills[1], "事件发生率-1");
+    assert.equal(cards[603].skills[1], "属性-3");
+    assert.equal(cards[100].skills[1], "交流效果-3");
+    assert.equal(cards[654].attribute, "绿");
+    assert.equal(cards[909].attribute, "紫");
+    assert.equal(cards[909].skills[1], "交流效果-1");
+    assert.equal(cards[1224].attribute, "紫");
+    assert.equal(cards[1224].skills[1], "特性-1");
+});
+
+test("stale or corrupt card indexes are rejected and a fresh request can recover", async () => {
+    let reply;
+    let requests = 0;
+    const {getCards, getCardIndex} = runtime(async url => {
+        assert.equal(url, indexURL);
+        requests++;
+        return {ok: true, json: async () => reply};
+    });
+    reply = {4: {...cards[4], skills: [{key: "属性-1"}, {key: "特性-2"}]}};
+    await assert.rejects(getCards(), /Missing silver traits/);
+    reply = {cards, traits: {}};
+    await assert.rejects(getCards(), /seven silver traits/);
+    for (const change of [{tags: [32, 99999]}, {skills: ["属性-1", "unknown"]}, {attribute: ""}]) {
+        reply = {cards: {4: {...cards[4], ...change}}, traits};
+        await assert.rejects(getCards(), /Invalid card: 4/);
+    }
+    reply = index;
+    assert.equal(await getCards(), cards);
+    assert.equal(await getCardIndex(), index);
+    assert.equal(requests, 6);
 });
 
 test("concurrent entry points share both requests and recover from inconsistent versions", async () => {
@@ -53,15 +92,15 @@ test("concurrent entry points share both requests and recover from inconsistent 
     const group = {q: [4, 5, 6, 10], a: [11], c: "1,2", t: "7,19"};
     const {getCalculationData, getCards} = runtime(async url => {
         log.push(url);
-        const isIndex = url.includes("card_index");
-        const data = isIndex ? cards : {0: log.length === 2 ? {...group, a: [337]} : group};
+        const data = url === indexURL ? index : {0: log.length === 2 ? {...group, a: [337]} : group};
         return {ok: true, json: async () => data};
     });
     const first = getCalculationData();
     assert.equal(first, getCalculationData());
     assert.equal(await getCards(), cards);
     await assert.rejects(first, /Invalid internal/);
-    const {groups} = await getCalculationData();
+    const {groups, traits: fallbackTraits} = await getCalculationData();
+    assert.equal(fallbackTraits, traits);
     assert.equal(groups.length, 1);
     await getCalculationData();
     assert.equal(log.length, 4);
@@ -72,25 +111,29 @@ test("a worker failure during solving replays pending queries against one backup
     const context = runtime(async url => {
         log.push(url);
         const group = {q: [4, 5, 6, 10], a: [11], c: "1,2", t: "7,19"};
-        return {ok: true, json: async () => url.includes("card_index") ? cards : {0: group}};
+        return {ok: true, json: async () => url === indexURL ? index : {0: group}};
     });
     let stopped = 0;
     let worker;
-    context.silverTraits = {};
+    let workerIndex;
     context.setTimeout = setTimeout;
     context.clearTimeout = clearTimeout;
     context.Worker = class {
         constructor() { worker = this; }
         terminate() { stopped++; }
-        postMessage({id, cards, owned}) {
-            if (cards) this.onmessage({data: {id, result: 1}});
-            else if (!owned.size) {
+        postMessage({id, cards, traits, owned}) {
+            if (cards) {
+                workerIndex = structuredClone({cards, traits});
+                this.onmessage({data: {id, result: 1}});
+            } else if (!owned.size) {
                 const result = {total: 0, rows: Solver.packRows([]), prophecy: false, weak: false};
                 this.onmessage({data: {id, result}});
             }
         }
     };
     const {solve} = await context.getCalculationData();
+    assert.deepEqual(workerIndex.traits, traits);
+    assert.deepEqual(workerIndex.cards[4], {tags: cards[4].tags, skills: cards[4].skills});
     assert.equal((await solve(new Set(), {})).total, 0);
     assert.equal(log.length, 1);
     const owned = new Set([4, 5, 6, 10]);
@@ -101,5 +144,5 @@ test("a worker failure during solving replays pending queries against one backup
     assert.equal((await second).total, 0);
     assert.equal((await solve(owned, {})).total, 1);
     assert.equal(stopped, 1);
-    assert.deepEqual(log, ["public/data/card_index.json", "solutions/full_solution.json"]);
+    assert.deepEqual(log, [indexURL, "solutions/full_solution.json"]);
 });

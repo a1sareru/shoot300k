@@ -4,11 +4,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const vm = require("node:vm");
 const Solver = require("../js/solver.js");
 const generateGroups = require("../js/generate.js");
-const cards = require("../public/data/card_index.json");
-const traits = vm.runInNewContext(fs.readFileSync(path.join(__dirname, "../js/results.js"), "utf8") + "\nsilverTraits");
+const {cards, traits} = require("../public/data/card_index.json");
 
 const dir = process.env.SOLUTIONS_DIR || path.join(__dirname, "../solutions");
 const read = name => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
@@ -126,9 +124,10 @@ test("three alternatives occupy just one slot, even for weak prophecy", () => {
     assert.deepEqual(run([167, 71, 297], {predict: true}), { total: 0, rows: [], prophecy: false, weak: false });
 });
 
-test("SR +15 belongs to 属性-3; presets score skills by key, not effect value", () => {
+test("SR card 71 matches 属性-3 and scores by category in both presets", () => {
     const ids = [71, 565, 825, 1004, 1214];
-    assert.ok(cards[71].skills.some(s => s.key === "属性-3" && s.effect.value === 15));
+    assert.equal(cards[71].rarity, 3);
+    assert.ok(cards[71].skills.includes("属性-3"));
     const hit = run(ids, { onlyOwned: true, mode: "simple", selected: ["属性-3"] });
     assert.equal(hit.total, 1);
     assert.deepEqual(hit.rows[0].best, [71]);
@@ -151,7 +150,7 @@ test("rank before limiting: the second white/red row wins with 43 points", () =>
 });
 
 // Small independent fixtures exercise inventory, ties and filter interactions.
-const card = (...keys) => ({ skills: keys.map(key => ({ key })) });
+const card = (...skills) => ({ skills });
 const index = {
     1: card("体力-1", "体力-1"), 2: card("体力-2"), 3: card("属性-1"), 4: card("unknown"),
     5: card("属性-3", "特性-2"), 6: card("属性-3"), 7: card("成功率-1"),

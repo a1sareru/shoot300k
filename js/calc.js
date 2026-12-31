@@ -15,11 +15,8 @@ function selectGuideTab(active) {
     if (active.id === "skills-tab") showJapaneseSkillNames();
 }
 
-// Widget:S3k-v2 uses the white variant in controls. Results use the card's own icon.
-const coloredSkills = new Set(["属性-1", "属性-3", "特性-1", "交流效果-1", "交流效果-2"]);
 function skillPreview(key) {
-    const icon = key.startsWith("事件发生率-") ? "事件发生率" : coloredSkills.has(key) ? key + "-白" : key;
-    return `<img loading="lazy" width="22" height="22" src="public/images/skills/${icon}.png" alt="">`;
+    return `<img loading="lazy" width="22" height="22" src="public/images/skills/${skillIconName(key)}" alt="">`;
 }
 
 // Reuse the calculator's skill order in the glossary.
@@ -304,13 +301,13 @@ function setupCalculator(tab) {
         const current = ++version;
         status("ui.loading");
         try {
-            const {cards, solve} = await getCalculationData();
+            const {cards, traits, solve} = await getCalculationData();
             if (current !== version) return;
             if (query) {
                 const result = await solve(query.owned, query.options);
                 if (current !== version) return;
                 state?.observer?.disconnect();
-                state = {...query, cards, page: 1, ...result};
+                state = {...query, cards, traits, page: 1, ...result};
                 delete results.dataset.i18n;
                 renderPage(tab, state, goToPage);
             }

@@ -100,7 +100,7 @@
         }
         const scores = Object.create(null);
         for (const [id, card] of Object.entries(cards)) {
-            const keys = new Set((card.skills || []).map(skill => skill.key));
+            const keys = new Set(card.skills);
             scores[id] = 0;
             for (const key of keys) scores[id] += points.get(key) || 0;
         }

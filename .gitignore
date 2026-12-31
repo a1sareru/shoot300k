@@ -9,3 +9,5 @@ tmp*
 __pycache__/
 *.pyc
 node_modules/
+
+/public/data/card_index.json

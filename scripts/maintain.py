@@ -13,26 +13,21 @@ from pathlib import Path
 from PIL import Image
 
 from bwiki_client import API, BWikiError, Client
-from skill_index import ATTRIBUTES, build_skill_index, icon_names, skill_record
+from build_index import DATA, DEFINITIONS, TRAITS, build_index, check_silver, internal
+from skill_index import icon_names, wiki_skills
 
 ROOT = Path(__file__).resolve().parents[1]
-DATA = Path("public/data")
 IMAGES = Path("public/images")
 LOG = Path("scripts/maintain-log")
-TRAITS = ("card_give_characteristic.csv", "card_give_characteristic_grow_list.csv")
 LEVELS = {1: [35, 45, 55, 70], 2: [35, 45, 55, 70], 3: [15, 40, 65, 75], 4: [30, 55, 75, 100]}
 RARITIES = {"N": 1, "R": 2, "SR": 3, "SSR": 4}
 COUNTRIES = {"中央": 1, "北": 2, "东": 3, "西": 4, "南": 5}
 PERMANENT = {"活动卡池→普通卡池", "普通卡池"}
-SILVER_EXCEPTIONS = {129: 2, 130: 2, 131: 2, 132: 2, 133: 1, 134: 1, 177: 3, 378: 4}
-FIELDS = "编号 名 稀有度 所属角色 所属角色国别 属性 获取方式 实装活动 持有特性基础 持有特性成长 技能1类型 技能1编号 技能1效果LV5 技能2类型 技能2编号 技能2效果LV5 实装活动顺序编号".split()
+FIELDS = "编号 名 稀有度 所属角色 所属角色国别 获取方式 持有特性基础 持有特性成长 属性 技能1类型 技能1编号 技能2类型 技能2编号".split()
+PLAYABLE_FIELDS = {"属性", "技能1类型", "技能1编号", "技能2类型", "技能2编号"}
 PAGE_SIZE = 80
 MODIFIED = "修改日期"
 CACHE = Path("local_bwiki_cache")
-
-
-def internal(number):
-    return number if number <= 336 else number + 19
 
 
 class SourceChanged(BWikiError):
@@ -102,7 +97,7 @@ def save_checkpoint(path, versions, cards):
 def fetch_cards(client, versions, root, checkpoint=None):
     cards = load_checkpoint(checkpoint, versions)
     characters = {r["first_name_en"]: r for r in read_csv(root / DATA / "character.csv")}
-    lookup = {r["title"]: r["id"] for r in read_csv(root / DATA / "characteristics_normal.csv")
+    lookup = {r["title"]: r["id"] for r in read_csv(root / DATA / DEFINITIONS)
               if r["rarity"] == "3"}
     silver = set(lookup.values())
     fields = ["卡牌" + field for field in FIELDS] + [MODIFIED]
@@ -113,19 +108,23 @@ def fetch_cards(client, versions, root, checkpoint=None):
                 raise SourceChanged(f"BWiki card {n} changed during import")
             card = {}
             for field in FIELDS:
+                # One paged Ask query serves all rarities. Discard N/R skill data.
+                if field in PLAYABLE_FIELDS and card["稀有度"] in ("N", "R"):
+                    card[field] = None
+                    continue
                 values = row.get("卡牌" + field, [])
                 if (not isinstance(values, list) or len(values) > 1
                         or (values and type(values[0]) not in (str, int))):
                     raise ValueError(f"Card {n}: invalid {field}")
                 card[field] = values[0] if values else None
             _, rarity = card_metadata(n, card, characters)
+            wiki_skills(n, card)
             tags = set()
             for field in ("持有特性基础", "持有特性成长"):
                 ids = trait_ids(card, field, lookup, quiet=True)
                 tags.update(silver.intersection(ids))
             check_silver(n, rarity, tags)
             batch[n] = card
-        build_skill_index(batch)
         cards.extend(batch.values())
         if checkpoint:
             save_checkpoint(checkpoint, versions, cards)
@@ -158,8 +157,7 @@ def card_metadata(n, card, characters):
     actor = characters.get(card["所属角色"])
     rarity = RARITIES.get(card["稀有度"])
     if (not actor or not rarity or int(actor["country_id"]) != COUNTRIES.get(card["所属角色国别"])
-            or any(not isinstance(card[f], str) or not card[f].strip() for f in ("名", "获取方式"))
-            or card["属性"] not in ATTRIBUTES):
+            or any(not isinstance(card[f], str) or not card[f].strip() for f in ("名", "获取方式"))):
         raise ValueError(f"Card {n}: incomplete or unknown card metadata")
     return actor, rarity
 
@@ -177,16 +175,11 @@ def trait_ids(card, field, lookup, quiet=False):
     return ids
 
 
-def check_silver(n, rarity, tags):
-    if rarity >= 3 and len(tags) != SILVER_EXCEPTIONS.get(n, rarity - 1):
-        raise ValueError(f"Card {n}: unexpected silver traits {tags}")
-
-
 def build_tables(root, stage, cards):
     old, out = root / DATA, stage / DATA
     out.mkdir(parents=True)
     characters = {r["first_name_en"]: r for r in read_csv(old / "character.csv")}
-    traits = read_csv(old / "characteristics_normal.csv")
+    traits = read_csv(old / DEFINITIONS)
     lookup = {r["title"]: r["id"] for r in traits}
     silver = {r["id"] for r in traits if r["rarity"] == "3"}
     table = read_csv(old / "character_card.csv")
@@ -199,8 +192,7 @@ def build_tables(root, stage, cards):
         raise ValueError("Card list shrank, contains duplicates or has gaps")
     sources = [grouped_traits(old / name) for name in TRAITS]
     updates = [{}, {}]
-    index = build_skill_index(cards)
-    permanent, conflicts = [], []
+    conflicts = []
     for n, card in cards.items():
         cid = internal(n)
         actor, rarity = card_metadata(n, card, characters)
@@ -215,9 +207,8 @@ def build_tables(root, stage, cards):
             raise ValueError(f"Card {n}: rarity changed, review before updating")
         elif row["title"] != title or row["character_id"] != actor["id"]:
             conflicts.append(n)
-        is_permanent = card["获取方式"] in PERMANENT
-        if is_permanent:
-            permanent.append(cid)
+        row["attribute"], row["skill_1"], row["skill_2"] = wiki_skills(n, card)
+        row["permanent"] = "1" if card["获取方式"] in PERMANENT else "0"
 
         tags = set()
         for slot, field in enumerate(("持有特性基础", "持有特性成长")):
@@ -243,31 +234,20 @@ def build_tables(root, stage, cards):
                 replacement.append(item)
             updates[slot][cid] = replacement
         check_silver(n, rarity, tags)
-        if n in index:
-            index[n].update(title=row["title"], rarity=rarity, series=row["series"],
-                            permanent=is_permanent, tags=sorted(map(int, tags)),
-                            acquisition=card["获取方式"], event=card["实装活动"],
-                            eventId=card.get("实装活动顺序编号"))
 
     if conflicts:
         print("Preserved local title/character, review Wiki IDs:", *conflicts)
-    uncertain = [n for n, card in index.items() if any(s.get("unverified") for s in card["skills"])]
-    if uncertain:
-        print("Unverified skills (Wiki IDs):", *uncertain)
     write_csv(out / "character_card.csv", sorted(table, key=lambda r: int(r["id"])))
     for name, (rows, _), changes in zip(TRAITS, sources, updates):
         retained = [row for row in rows if int(row["card_id"]) not in changes]
         for replacement in changes.values():
             retained.extend(replacement)
         write_csv(out / name, retained)
-    (out / "permanent.txt").write_text(",".join(map(str, permanent)), encoding="utf-8")
-    entries = [f'"{n}":' + json.dumps(card, ensure_ascii=False, separators=(",", ":"))
-               for n, card in index.items()]
-    (out / "card_index.json").write_text("{\n" + ",\n".join(entries) + "\n}\n", encoding="utf-8")
     (stage / LOG).mkdir(parents=True)
     (stage / LOG / "last_card_info_id.txt").write_text(str(internal(len(cards))), encoding="utf-8")
     (stage / LOG / "last_characteristics_mismatch_id.txt").write_text("", encoding="utf-8")
-    print(f"{len(cards)} cards, {len(index)} playable, {len(permanent)} permanent")
+    index = build_index(out, old / DEFINITIONS)["cards"]
+    print(f"{len(cards)} cards, {len(index)} playable")
     return index
 
 
@@ -310,41 +290,16 @@ def verify(root, stage):
     def file(path):
         return stage / path if (stage / path).is_file() else root / path
 
-    rows = read_csv(file(DATA / "character_card.csv"))
-    index = json.loads(file(DATA / "card_index.json").read_text(encoding="utf-8"))
-    permanent = list(map(int, file(DATA / "permanent.txt").read_text().split(",")))
-    ids = [internal(n) for n in range(1, len(rows) + 1)]
-    if not ids or ids != [int(row["id"]) for row in rows] or permanent != sorted(set(permanent) & set(ids)):
-        raise ValueError("Invalid card or permanent IDs")
-    if int(file(LOG / "last_card_info_id.txt").read_text()) != ids[-1]:
+    data = file(DATA / "character_card.csv").parent
+    index = build_index(data, file(DATA / DEFINITIONS))
+    count = len(read_csv(data / "character_card.csv"))
+    if int(file(LOG / "last_card_info_id.txt").read_text()) != internal(count):
         raise ValueError("Invalid maintenance checkpoint")
-    silver = {r["id"] for r in read_csv(file(DATA / "characteristics_normal.csv")) if r["rarity"] == "3"}
-    for tag in silver:
+    for tag in index["traits"]:
         validate_png(file(IMAGES / "characteristics" / f"{tag}.png"))
-    sources = [grouped_traits(file(DATA / name))[1] for name in TRAITS]
-    if any(set(groups) - set(ids) for groups in sources):
-        raise ValueError("Unlinked trait rows")
-    if set(index) != {str(n) for n, row in enumerate(rows, 1) if int(row["rarity"]) >= 3}:
-        raise ValueError("Incomplete playable card index")
-    for key, card in index.items():
-        n = int(key)
-        cid, row = internal(n), rows[n - 1]
-        tags = {r["characteristic_id"] for source in sources for r in source[cid]} & silver
-        check_silver(n, int(row["rarity"]), tags)
-        if (any(len(source[cid]) != 4 for source in sources)
-                or sorted(map(int, tags)) != card["tags"] or card["title"] != row["title"]
-                or int(row["rarity"]) != card["rarity"] or row["series"] != card["series"]
-                or card["attribute"] not in ATTRIBUTES or len(card["skills"]) != 2
-                or (cid in permanent) != card["permanent"]
-                or (card["acquisition"] in PERMANENT) != card["permanent"]):
-            raise ValueError(f"Card {n}: inconsistent index")
-        for skill in card["skills"]:
-            if (not skill["raw"] or not skill["key"]
-                    or skill != skill_record(skill["key"], skill["raw"], card["attribute"])):
-                raise ValueError(f"Card {n}: inconsistent skill")
-    for path in image_paths(len(rows), index):
+    for path in image_paths(count, index["cards"]):
         validate_png(file(path))
-    print("Verified card index, traits, permanent IDs and PNG files")
+    print("Verified card and trait CSVs, skill keys and PNG files")
 
 
 def publish(root, stage, dry_run):
