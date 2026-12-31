@@ -9,6 +9,10 @@ on:
         description: "Verify BWiki data without publishing changes"
         type: boolean
         default: true
+      skip_refresh_icons:
+        description: "Skip checking existing card icons against BWiki"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -36,7 +40,7 @@ jobs:
       - name: Fetch and validate BWiki in the temporary runner checkout
         env:
           BWIKI_SESSDATA: ${{ secrets.BWIKI_SESSDATA }}
-        run: python -B scripts/maintain.py --refresh-icons
+        run: python -B scripts/maintain.py ${{ inputs.skip_refresh_icons && '--skip-refresh-icons' || '' }}
       - name: Check generated files and validate both solution formats
         run: |
           python -B scripts/maintain.py --check

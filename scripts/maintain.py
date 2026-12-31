@@ -270,7 +270,7 @@ def matches(path, info):
             and hashlib.sha1(path.read_bytes()).hexdigest() == info["sha1"])
 
 
-def stage_icons(client, root, stage, count, index, refresh=False):
+def stage_icons(client, root, stage, count, index, refresh=True):
     paths = {p.name: p for p in image_paths(count, index)
              if refresh or p.parent.name == "skills" or not (root / p).is_file()}
     metadata = client.imageinfo(paths)
@@ -334,7 +334,7 @@ def publish(root, stage, dry_run):
             raise
 
 
-def update(root, client, *, dry_run=False, refresh_icons=False):
+def update(root, client, *, dry_run=False, refresh_icons=True):
     scope = "signed-in" if os.getenv("BWIKI_SESSDATA", "").strip() else "public"
     checkpoint = None if dry_run else root / CACHE / (scope + ".json")
     for attempt in range(2):
@@ -366,7 +366,11 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--check", action="store_true", help="check the local snapshot offline")
     mode.add_argument("--dry-run", action="store_true", help="fetch and verify without writing files")
-    parser.add_argument("--refresh-icons", action="store_true", help="also compare all existing card images")
+    icons = parser.add_mutually_exclusive_group()
+    icons.add_argument("--skip-refresh-icons", dest="refresh_icons", action="store_false",
+                       help="skip remote checks for existing card icons only")
+    # Accept the old opt-in flag for backwards compatibility.
+    icons.add_argument("--refresh-icons", action="store_true", default=True, help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.check:
         verify(ROOT, ROOT)

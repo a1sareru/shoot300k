@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import shutil
@@ -198,6 +199,16 @@ class SnapshotTest(unittest.TestCase):
         verify.assert_called_once_with(self.root, self.root)
         self.assertEqual(self.checkpoint.read_bytes(), b"unfinished")
 
+    def test_icon_refresh_cli(self):
+        for flags, refresh in [([], True), (["--refresh-icons"], True),
+                               (["--skip-refresh-icons"], False), (["--dry-run"], True),
+                               (["--dry-run", "--skip-refresh-icons"], False)]:
+            with self.subTest(flags=flags), patch("sys.argv", ["maintain.py", *flags]), \
+                    patch.object(m, "Client") as client, patch.object(m, "update") as update:
+                m.main()
+                update.assert_called_once_with(m.ROOT, client.return_value,
+                                               dry_run="--dry-run" in flags, refresh_icons=refresh)
+
     def test_snapshot_idempotence_and_removal(self):
         self.assertEqual([m.internal(i) for i in [336, 337, 1643]], [336, 356, 1662])
         cards = {n: dict(self.card, 编号=n, 获取方式=pool) for n, pool in
@@ -243,6 +254,31 @@ class SnapshotTest(unittest.TestCase):
         (self.stage / relative).write_bytes(b"not a png")
         with self.assertRaises(OSError):
             m.verify(self.root, self.stage)
+
+    def test_skip_refresh_only_skips_existing_card_icons(self):
+        existing, missing, unchanged, skill = list(m.image_paths(3, {}))[:4]
+        png = (m.ROOT / missing).read_bytes()
+        info = {"size": len(png), "sha1": hashlib.sha1(png).hexdigest()}
+        for path in (existing, unchanged, skill):
+            (self.root / path).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / path).write_bytes(png if path == unchanged else b"old")
+
+        with patch.object(m, "icon_names", return_value={skill.name}):
+            for flags, checked, expected in [
+                ({}, {existing, missing, unchanged, skill}, {existing, missing, skill}),
+                ({"refresh": False}, {missing, skill}, {missing, skill}),
+            ]:
+                with self.subTest(flags=flags):
+                    stage = self.stage / ("skip" if flags else "default")
+                    client = Mock()
+                    client.imageinfo.side_effect = lambda names: {
+                        name: dict(info, url=name) for name in names}
+                    client.download.return_value = png
+                    m.stage_icons(client, self.root, stage, 3, {}, **flags)
+                    requested = client.imageinfo.call_args.args[0]
+                    self.assertEqual(set(requested.values()), checked)
+                    self.assertEqual({p.relative_to(stage) for p in stage.rglob("*.png")}, expected)
+                    self.assertEqual(client.download.call_count, len(expected))
 
     def test_image_mismatch(self):
         client = Mock()
