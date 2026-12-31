@@ -564,7 +564,7 @@ id,title,character_id,rarity,country,character_first_name_en,series,manually_add
 582,【悪戯なオオカミ】ブラッドリー,9,4,2,bradley,halloween_2021,,红,属性-3,事件发生率-3,0
 583,【トリック・アンド・トリート】ムル,15,4,4,murr,halloween_2021,,蓝,休息-1,成功率-1,0
 584,【宵闇のワルツにいざない】ルチル,19,4,5,rutile,halloween_2021,,白,特性-2,属性-1,0
-585,【王子のダンスレッスン】アーサー,2,3,1,arthur,halloween_2021,,红,交流效果-2,属性-3,0
+585,【王子のダンスレッスン】アーサー,2,3,1,arthur,halloween_2021,,红,交流效果-1,属性-3,0
 586,【もう一度勝負です！】リケ,4,3,1,riquet,halloween_2021,,蓝,成功率-2,特性-1,0
 587,【探索前の戯れ】フィガロ,18,3,5,figaro,halloween_2021,,白,属性-1,休息-1,0
 588,【お菓子をください】ミスラ,7,2,2,mithra,halloween_2021,,,,,0
@@ -1645,3 +1645,4 @@ id,title,character_id,rarity,country,character_first_name_en,series,manually_add
 1663,【最期を見守る魔法は】ファウスト,10,4,3,faust,,1,紫,属性-3,休息-1,1
 1664,【おいで、挟撃しよう】フィガロ,18,4,5,figaro,,1,绿,成功率-2,特性-3,1
 1665,【赤き戦士は白を背に】レノックス,20,4,5,lennox,,1,蓝,特性-4,属性-2,1
+1666,【紅傘に降る花の雨】ファウスト,10,4,3,faust,unknown,1,蓝,属性-1,成功率-1,0
