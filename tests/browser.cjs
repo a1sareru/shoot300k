@@ -119,7 +119,7 @@ async function home(browser, mobile) {
     assert.equal(await find(".tab-content").count(), 3);
     assert.equal(await find("#topPage .language-hints").count(), 0);
     assert.equal((await algorithm.locator("summary h2").textContent()).trim(), "Algorithm");
-    assert.equal((await notes.locator("summary h2").textContent()).trim(), "记事");
+    assert.equal((await notes.locator("summary h2").textContent()).trim(), "LOG");
     assert.ok(await notes.locator("p").first().isHidden());
     await notes.locator("summary").click();
     assert.ok(await notes.locator("p").first().isVisible());
