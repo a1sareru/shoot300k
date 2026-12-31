@@ -380,6 +380,9 @@ function setupCalculator(tab) {
         if (img.classList.contains("portrait")) img.replaceWith(getI18n("ui.imageError"));
         else img.hidden = true;
     }, true);
+
+    // Keep card IDs out of the URL if the calculator fails to initialize.
+    submit.disabled = predict.disabled = false;
 }
 
 setupSkillGuide();

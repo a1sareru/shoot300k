@@ -210,7 +210,7 @@ function startSolverWorker() {
     if (typeof Worker === "undefined") return null;
     let worker;
     try {
-        worker = new Worker("js/generate.js");
+        worker = new Worker("js/generate.js?v=0.2");
     } catch {
         return null;
     }

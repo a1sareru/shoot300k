@@ -57,6 +57,7 @@ async function session(browser, mobile) {
     });
     page.setDefaultTimeout(10000);
     const requests = [];
+    const assetVersions = new Set();
     const errors = [];
     const fail = new Set();
     const paused = new Map();
@@ -70,8 +71,9 @@ async function session(browser, mobile) {
         if (response.status() === 404) errors.push("Missing asset " + response.url());
     });
     await page.context().route("**/*", async route => {
-        const {origin: host, pathname} = new URL(route.request().url());
+        const {origin: host, pathname, searchParams} = new URL(route.request().url());
         if (host !== origin) return route.abort();
+        if (/\.(css|js)$/.test(pathname)) assetVersions.add(searchParams.get("v"));
         requests.push(pathname);
         if (fail.has(pathname)) return route.fulfill({status: 503, body: "offline"});
         if (paused.has(pathname)) await paused.get(pathname);
@@ -99,6 +101,8 @@ async function session(browser, mobile) {
     const done = async () => {
         await page.close();
         assert.deepEqual(errors, []);
+        assert.equal(assetVersions.size, 1, "Styles, scripts and workers must share a cache version");
+        assert.ok([...assetVersions][0], "Missing asset version");
     };
     await page.goto(origin);
     assert.equal(await find("#copyright-end").textContent(), await page.evaluate(() => "-" + new Date().getFullYear()));
@@ -444,7 +448,7 @@ async function desktop(browser) {
     // Reopening the calculator should reuse the in-flight preload.
     const release = pause(workerPath);
     try {
-        const started = page.context().waitForEvent("request", req => req.url().endsWith(workerPath));
+        const started = page.context().waitForEvent("request", req => new URL(req.url()).pathname === workerPath);
         await tab("calc");
         await started;
         await tab("selectCards");
@@ -657,6 +661,27 @@ async function desktop(browser) {
     console.log("Desktop: picker, cache, four languages, skills, ranking, paging and prophecy passed");
 }
 
+async function missingCalculator(browser) {
+    const {page, find, tab, fail, ready, done} = await session(browser, true);
+    fail.add("/js/calc.js");
+    await page.reload();
+    await ready("en");
+    await tab("calc");
+    assert.ok(await find("#submit-calc").isDisabled());
+    assert.ok(await find("#submit-prophecy").isDisabled());
+    const originalURL = page.url();
+    await find("#card-input").fill(selected);
+    await find("#calc [name=limit]").press("Enter");
+    assert.equal(page.url(), originalURL);
+    fail.delete("/js/calc.js");
+    await page.reload();
+    await ready("en");
+    assert.ok(await find("#submit-calc").isEnabled());
+    assert.ok(await find("#submit-prophecy").isEnabled());
+    await done();
+    console.log("Calculator buttons stay disabled until the script loads");
+}
+
 async function mobile(browser) {
     const {page, find, count, click, tab, width, done, fail, ready, language} = await session(browser, true);
     fail.add(indexPath);
@@ -782,6 +807,7 @@ async function mobile(browser) {
         await home(browser, false);
         await home(browser, true);
         await desktop(browser);
+        await missingCalculator(browser);
         await mobile(browser);
         await skillHelp(browser, false);
         await skillHelp(browser, true);

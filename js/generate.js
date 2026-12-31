@@ -128,7 +128,7 @@ function addColorPair(groups, colors, tags, byCard, count) {
 if (typeof module !== "undefined") {
     module.exports = generateGroups;
 } else {
-    importScripts("solver.js");
+    importScripts("solver.js" + self.location.search);
     let groups, index;
     self.onmessage = ({data}) => {
         if (data.cards) {
