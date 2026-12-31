@@ -338,9 +338,9 @@ def verify(root, stage):
                 or (cid in permanent) != card["permanent"]
                 or (card["acquisition"] in PERMANENT) != card["permanent"]):
             raise ValueError(f"Card {n}: inconsistent index")
-        for slot, skill in enumerate(card["skills"], 1):
+        for skill in card["skills"]:
             if (not skill["raw"] or not skill["key"]
-                    or skill != skill_record(skill["key"], skill["raw"], card["attribute"], n, slot)):
+                    or skill != skill_record(skill["key"], skill["raw"], card["attribute"])):
                 raise ValueError(f"Card {n}: inconsistent skill")
     for path in image_paths(len(rows), index):
         validate_png(file(path))

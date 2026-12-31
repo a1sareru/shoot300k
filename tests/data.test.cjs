@@ -38,7 +38,10 @@ test("the new acquisition rule overrides even a legacy kojo banner", () => {
 
 test("reviewed card slots use the Widget category keys and verified durations", () => {
     assert.deepEqual(cards[765].skills.map(s => s.key), ["事件发生率-2", "休息-1"]);
-    assert.equal(cards[1466].skills[0].key, "事件发生率-2");
+    const figaro = cards[1466].skills[0];
+    assert.equal(figaro.key, "事件发生率-1");
+    assert.deepEqual(figaro.effect, {kind: "事件发生率-1", turns: 2, value: 45});
+    assert.equal(figaro.unverified, undefined);
     assert.equal(cards[84].skills[0].key, "事件发生率-1");
     assert.equal(cards[654].skills[0].effect.target, "绿");
     assert.equal(cards[100].skills[1].key, "交流效果-3");

@@ -94,29 +94,29 @@ test("localized help keeps card lookup links and the Korean correction address",
     }
 });
 
-test("Japanese help distinguishes trigger conditions in the verified card text", () => {
+test("Japanese skill labels and effect templates match the card data", () => {
     const ja = dictionaries.ja;
     assert.equal(ja["skill.name.成功率-1"], "成功→大成功");
-    assert.match(ja["skill.help.成功率-1"], /「成功」が「大成功」に変わ/);
+    assert.match(ja["skill.full.成功率-1"], /交流の成功が大成功に変化/);
     assert.equal(ja["skill.name.休息-1"], "「休む」大成功率↑");
-    assert.match(ja["skill.help.休息-1"], /休む.*大成功率/);
+    assert.match(ja["skill.full.休息-1"], /休む.*大成功率/);
     const skills = Object.values(cards).flatMap(c => c.skills).filter(s => !s.unverified);
     const conditions = [/一緒に交流/, /パート開始時/, /ターン開始時/, /ターン終了時/, /良好/, /絶好調/, /交流タイプ/];
     for (const {key, raw, example = raw} of skills) {
-        const help = dictionaries.ja["skill.help." + key];
+        const effect = ja["skill.effect." + key];
         for (const condition of conditions) {
-            assert.equal(condition.test(help), condition.test(example), key + " " + example);
+            assert.equal(condition.test(effect), condition.test(example), key + " " + example);
         }
     }
     for (const key of ["休息-1", "成功率-2"]) {
         const effects = skills.filter(skill => skill.key === key);
         assert.deepEqual(new Set(effects.map(s => !!s.effect.conditional)), new Set([true, false]));
-        assert.match(dictionaries.ja["skill.help." + key], /毎回.*一定の確率/);
-        assert.match(dictionaries.kr["skill.help." + key], /매번.*일정 확률/);
+        assert.match(ja["skill.effect." + key + ".conditional"], /一定の確率/);
+        assert.match(dictionaries.kr["skill.effect." + key + ".conditional"], /일정 확률/);
     }
 });
 
-test("skill titles, help and effects distinguish part start, turn start and per-turn recovery", () => {
+test("skill titles and effects distinguish part start, turn start and per-turn recovery", () => {
     const timing = {
         zh: [/轮次开始时/, /回合开始时/, /每回合/, /开始时|结束时/],
         ja: [/パート開始時/, /ターン開始時/, /毎ターン/, /開始時|終了時/],
@@ -126,10 +126,8 @@ test("skill titles, help and effects distinguish part start, turn start and per-
     const lowStamina = {zh: /体力较低/, ja: /スタミナが少な/, en: /running low|low on stamina/i, kr: /스태미나가 낮/};
     for (const [lang, dict] of Object.entries(dictionaries)) {
         const [partStart, turnStart, everyTurn, specificTime] = timing[lang];
-        for (const field of ["help", "effect"]) {
-            assert.match(dict[`skill.${field}.体力-2`], lowStamina[lang], lang + " " + field);
-        }
-        for (const field of ["full", "help", "effect"]) {
+        assert.match(dict["skill.effect.体力-2"], lowStamina[lang], lang);
+        for (const field of ["full", "effect"]) {
             assert.match(dict[`skill.${field}.体力-1`], everyTurn);
             assert.doesNotMatch(dict[`skill.${field}.体力-1`], specificTime);
             for (const key of ["属性-3", "特性-1", "体力-2"]) {
@@ -154,12 +152,12 @@ test("English distinguishes interaction types, parameter bonuses and attributes"
     assert.doesNotMatch(Object.values(en).join(" "), /\b(?:traits?|stats?|mishaps?|main character|a attribute)\b/i);
     assert.equal(en["skill.name.事件发生率-3"], "All EP");
     assert.equal(en["skill.name.成功率-2"], "failure↓");
-    assert.match(en["skill.help.特性-1"], /attribute.*rarity/i);
-    assert.match(en["skill.help.体力-2"], /main partner/i);
-    assert.match(en["skill.help.交流效果-2"], /interaction type/i);
-    assert.doesNotMatch(en["skill.help.交流效果-2"], /partner/i);
+    assert.match(en["skill.effect.特性-1"], /attribute.*rarity/i);
+    assert.match(en["skill.effect.体力-2"], /main partner/i);
+    assert.match(en["skill.full.交流效果-2"], /interaction type/i);
+    assert.doesNotMatch(en["skill.full.交流效果-2"], /partner/i);
     for (const key of ["特性-2", "交流效果-1", "交流效果-3", "成功率-1", "成功率-2"]) {
-        assert.match(en["skill.help." + key], /partner joins an interaction/i, key);
+        assert.match(en["skill.effect." + key], /partner joins an interaction/i, key);
     }
 });
 
@@ -179,19 +177,19 @@ test("Korean locale tags and legacy kr preferences load the same dictionary", ()
     for (const tag of ["zh-CN", "en-US", "ja-JP"]) assert.equal(languageCode(tag), tag.slice(0, 2));
 });
 
-test("each preset skill has a name and help independent of the exact boost", () => {
+test("the skill guide uses short and full names without extra descriptions", () => {
     const keys = new Set(presets.flatMap(preset => Object.keys(preset)));
     assert.equal(dictionaries.zh["skill.name.属性-3"], "+50");
     for (const [lang, dict] of Object.entries(dictionaries)) {
+        assert.ok(!Object.keys(dict).some(key => key.startsWith("skill.help.")), lang);
         const labels = new Set();
         for (const key of keys) {
             const name = dict["skill.name." + key];
             const full = dict["skill.full." + key];
-            const help = dict["skill.help." + key];
-            assert.ok(name && full && help && dict["skill.effect." + key], lang + " " + key);
+            assert.ok(name && full && dict["skill.effect." + key], lang + " " + key);
             assert.ok(!labels.has(name), lang + " " + key);
             labels.add(name);
-            if (lang !== "zh") assert.doesNotMatch(name + full + help, /[0-9０-９]/);
+            if (lang !== "zh") assert.doesNotMatch(name + full, /[0-9０-９]/);
         }
     }
 });

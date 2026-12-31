@@ -319,7 +319,10 @@ async function skillHelp(browser, mobile) {
         assert.ok(await find("#topPage [data-i18n='top.card-annotation-note'] li").count() >= 4);
         assert.deepEqual(await options.locator("label:visible span").allTextContents(),
             names.map(key => dict["skill.name." + key]));
-        assert.equal(await options.locator("label:visible").first().getAttribute("title"), dict["skill.help." + names[0]]);
+        assert.equal(await options.locator("label[title]").count(), 0);
+        assert.deepEqual(await options.locator("input").evaluateAll(inputs => inputs.map(input =>
+            document.getElementById(input.getAttribute("aria-describedby")).textContent)),
+            names.flatMap(key => [dict["skill.full." + key], dict["skill.full." + key]]));
         await checkNotice(guide, lang);
         assert.ok(await guide.evaluate(el => el.matches(":modal")));
         assert.equal(await guide.getAttribute("aria-label"), dict["guide.title"]);
@@ -346,12 +349,10 @@ async function skillHelp(browser, mobile) {
             names.map(key => dict["skill.name." + key]));
         assert.deepEqual(await guide.locator("dt small").allTextContents(),
             names.map(key => dict["skill.full." + key]));
-        assert.deepEqual(await guide.locator("dd > span").allTextContents(),
-            names.map(key => dict["skill.help." + key]));
+        assert.equal(await guide.locator("dd:not(.guide-ja), dd > *").count(), 0);
         const group = guide.locator('[data-category="属性"]');
         await group.locator("summary").click();
-        assert.ok(await group.locator("dd").last().isVisible());
-        assert.equal(await group.locator("dd > span").last().textContent(), dict["skill.help.属性-3"]);
+        assert.ok(await group.locator("dt small").last().isVisible());
         assert.equal(await guide.locator("#guide-skills a").count(), 0);
         const japanese = group.locator(".guide-ja");
         if (lang === "ja") assert.ok(await japanese.first().isHidden());

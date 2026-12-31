@@ -56,9 +56,8 @@ function setupSkillGuide() {
             </summary>
             <dl>${keys.map(key => `
                 <dt>${skillPreview(key)}<span data-i18n="skill.name.${key}"></span>
-                    <small data-i18n="skill.full.${key}"></small></dt>
-                <dd><span id="help-${key}" data-i18n="skill.help.${key}"></span>
-                    <small class="guide-ja" data-key="${key}" lang="ja"></small></dd>`).join("")}</dl>`;
+                    <small id="help-${key}" data-i18n="skill.full.${key}"></small></dt>
+                <dd class="guide-ja" data-key="${key}" lang="ja"></dd>`).join("")}</dl>`;
         guide.querySelector(".guide-groups").append(group);
     }
     const body = guide.querySelector(".guide-body");
@@ -368,10 +367,6 @@ function setupCalculator(tab) {
     };
     tab.addEventListener("preload", () => { if (!state && !loading.textContent) load(); });
     document.addEventListener("languagechange", () => {
-        for (const label of skillOptions.querySelectorAll("label")) {
-            const description = label.querySelector("input").getAttribute("aria-describedby");
-            label.title = document.getElementById(description).textContent;
-        }
         if (state) renderPage(tab, state, goToPage);
     });
     results.addEventListener("error", event => {

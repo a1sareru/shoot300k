@@ -87,10 +87,10 @@ def _skill(card_id: int, card: dict, slot: int, attribute: str) -> dict:
     if not isinstance(raw, str) or not raw.strip():
         raise ValueError(f"Card {card_id} {prefix} 缺少 LV5 效果")
 
-    return skill_record(f"{kind.strip()}-{number}", raw, attribute, card_id, slot)
+    return skill_record(f"{kind.strip()}-{number}", raw, attribute)
 
 
-def skill_record(key: str, raw: str, attribute: str, card_id: int, slot: int) -> dict:
+def skill_record(key: str, raw: str, attribute: str) -> dict:
     """Derive effect, icon and review flag from the stored Wiki fields."""
     effect = parse_effect(raw)
     icon = skill_icon_name(key, attribute)
@@ -100,8 +100,7 @@ def skill_record(key: str, raw: str, attribute: str, card_id: int, slot: int) ->
     if key == effect["kind"] == "体力-2" and "ターン終了時" in raw:
         skill["example"] = raw.replace("ターン終了時", "ターン開始時", 1)
     # Keep the two sources distinguishable even when Wiki metadata conflicts.
-    if (not icon or effect["kind"] != key or effect.get("target", attribute) != attribute
-            or (card_id, slot) == (1466, 1)):  # Pending in-game confirmation of the episode type.
+    if not icon or effect["kind"] != key or effect.get("target", attribute) != attribute:
         skill["unverified"] = True
     return skill
 

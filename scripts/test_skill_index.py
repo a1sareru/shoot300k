@@ -91,15 +91,13 @@ class SkillIndexTests(unittest.TestCase):
             self.assertEqual("example" in skill, timing == "終了")
             self.assertNotIn("unverified", skill)
 
-    def test_pending_episode_review_only_excludes_one_example(self):
-        card = sample(技能1类型="事件发生率", 技能1编号="2",
-                      技能1效果LV5="一定の確率で、2ターン間のスポットエピソード発生率が+45%")
-        index = build_skill_index({1466: card, 11: card})
-        first, second = index[1466]["skills"]
-        self.assertEqual(first["key"], "事件发生率-2")
-        self.assertTrue(first["unverified"])
-        self.assertNotIn("unverified", second)
-        self.assertNotIn("unverified", index[11]["skills"][0])
+    def test_figaro_character_episode_skill_is_verified(self):
+        card = sample(属性="绿", 技能1类型="事件发生率", 技能1编号="1",
+                      技能1效果LV5="一定の確率で、2ターン間のキャラエピソード発生率が+45%")
+        first = build_skill_index({1466: card})[1466]["skills"][0]
+        self.assertEqual(first["key"], "事件发生率-1")
+        self.assertEqual(first["effect"], {"kind": "事件发生率-1", "turns": 2, "value": 45})
+        self.assertNotIn("unverified", first)
 
     def test_unverified_keeps_wiki_key_and_original_description(self):
         raw = "一定の確率で、3ターンの間キャラエピソード発生率が+60％"
