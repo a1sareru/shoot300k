@@ -88,6 +88,7 @@ module.exports = async function gold(browser, origin, width) {
     await click('#gh-apply');
   }
   async function checkGuideLabels(locale) {
+    assert.equal(await find('#guide-panel-cards .guide-import').textContent(), '1075,90,893|80:1075,90;95:893');
     // Compare the help with live controls, including labels with icons.
     const pairs = [
       ['start', '[data-view="pick"]'],
@@ -97,6 +98,8 @@ module.exports = async function gold(browser, origin, width) {
       ['start', '[data-pane="mixed"]'],
       ['teams', '[data-pane="mixed"]'],
       ['teams', '[data-pane="pure"]'],
+      ['points', '[data-pane="mixed"]'],
+      ['points', '[data-pane="pure"]'],
       ['cards', 'label[for="gh-out"]'],
       ['cards', '#gh-free span'],
       ['cards', '#gh-all'],
@@ -135,11 +138,32 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await notice.locator('strong').innerText(), /使用金花前.*卡牌特性和解锁等级.*自行决定/);
   assert.match(await notice.innerText(), /电脑或平板/);
   assert.equal(await find('[data-view="pick"]').innerText(), '持有卡确认');
-  assert.match(await find('#guide-panel-start dt').nth(1).innerText(), /原来的计算器/);
-  const comparison = find('#guide-panel-start dd').nth(1);
-  assert.match(await comparison.innerText(), /双色银.*各集齐 7 种/);
-  assert.match(await comparison.innerText(), /黄色 7 种.*蓝色 4 种.*红色和紫色各 2 种.*334,500.*285,500/);
-  assert.match(await comparison.innerText(), /技能.*翻车/);
+  async function checkComparison(locale) {
+    const toggle = find('[aria-controls="guide-classic"]');
+    const comparison = find('#guide-classic');
+    const link = comparison.locator('a');
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    assert.ok(await comparison.isHidden());
+    await toggle.click();
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+    assert.ok(await link.isVisible());
+    assert.equal(await link.innerText(), locale === 'zh' ? '30 万分计算器 ↗' : '30万編成ツール ↗');
+    assert.equal(await link.evaluate(a => a.href), origin + '/shoot300k/');
+    assert.equal(await link.getAttribute('target'), '_blank');
+    if (width === 390) {
+      const [classic] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+      await classic.locator('#card-input').waitFor({ state: 'attached' });
+      await classic.close();
+      assert.ok(await comparison.isVisible());
+    }
+    const text = await comparison.innerText();
+    await check('comparison-' + locale);
+    await toggle.press('Enter');
+    assert.ok(await comparison.isHidden());
+    assert.equal(await toggle.getAttribute('aria-expanded'), 'false');
+    await find('#guide-tab-start').focus();
+    return text;
+  }
   assert.equal(await find('#guide-panel-start dt').nth(3).innerText(), '持有卡确认');
   const contact = find('#guide-panel-start dd:last-child .guide-contact');
   assert.match(await contact.innerText(), /^Contact/);
@@ -150,6 +174,10 @@ module.exports = async function gold(browser, origin, width) {
   assert.equal(await find('#gh-notice').innerText(), '本工具由个人制作，与官方无关。');
   assert.match(await find('#guide-again').innerText(), /右上角/);
   await check('guide');
+  const zhComparison = await checkComparison('zh');
+  assert.match(zhComparison, /双色银.*各集齐 7 种/);
+  assert.match(zhComparison, /黄色.*7 种.*蓝色.*4 种.*红色和紫色各 2 种.*334,500.*285,500/);
+  assert.match(zhComparison, /技能.*不如双色银稳定/);
   await contact.scrollIntoViewIfNeeded();
   await check('contact');
   if (width === 320) {
@@ -168,7 +196,7 @@ module.exports = async function gold(browser, origin, width) {
   await page.keyboard.press('ArrowRight');
   assert.ok(await find('#guide-panel-cards').isVisible());
   assert.match(await find('#guide-panel-cards').innerText(), /只使用 SSR/);
-  assert.match(await find('#guide-panel-cards .guide-warning').innerText(), /未列出的 SSR 都会回到 Lv\.75/);
+  assert.match(await find('#guide-panel-cards .guide-warning').innerText(), /未标等级的 SSR 都会回到 Lv\.75/);
   assert.match(await find('.guide-batch strong').innerText(), /已选但未显示的卡也会一起修改/);
   assert.match(await find('.guide-batch').innerText(), /应用等级或退出批量调整后，勾选会清空/);
   assert.deepEqual(await find('#guide-panel-cards a').allTextContents(), ['站内版 ↗', 'BWiki版 ↗']);
@@ -196,7 +224,7 @@ module.exports = async function gold(browser, origin, width) {
   for (const label of resultLabels)
     assert.ok((await find('#guide-panel-teams').textContent()).includes('「' + label + '」'));
   assert.match(await find('#guide-panel-teams').innerText(), /任选 2 种.*排在.*任选 3 种/);
-  assert.match(await find('#guide-panel-teams strong.guide-warning').innerText(), /仅包含卡牌特性的得分/);
+  assert.match(await find('#guide-panel-teams strong.guide-warning').innerText(), /未计入育成时补的金特性/);
   assert.deepEqual(await find('.guide-pair').allTextContents(), ['優雅', '★自然＋勇気', '★自然＋残酷', '勇気＋残酷']);
   assert.match(await find('#guide-panel-teams').innerText(), /Lv\.75 和 Lv\.100.*其中一个是粉色.*不能入队/);
   assert.equal(await find('.guide-traits .token').count(), 6);
@@ -221,6 +249,8 @@ module.exports = async function gold(browser, origin, width) {
   assert.equal(await find('#any-traits').inputValue(), '0');
   await checkPhoneFont('#card-floor', '13px');
   async function checkModeSizes() {
+    const modes = await find('.panes').boundingBox();
+    assert.ok(modes.width <= width - 8 && Math.abs(modes.x + modes.width / 2 - width / 2) < 2);
     const sizes = await find('.panes').evaluate(async el => {
       await Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished));
       return ['true', 'false'].map(pressed =>
@@ -235,8 +265,6 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('#scope').innerText(), /只计恒常五色的金特性.*Lv\.100/);
   await checkPhoneFont('#threshold', '13px');
   if (mobile) {
-    const modes = await find('.panes').boundingBox();
-    assert.ok(modes.width <= width - 8 && Math.abs(modes.x + modes.width / 2 - width / 2) < 2);
     assert.equal(await find('[data-choose=map]').innerText(), '育成地点(1)');
     assert.equal(await find('[data-choose=people]').innerText(), '育成角色(12)');
   }
@@ -1004,15 +1032,15 @@ module.exports = async function gold(browser, origin, width) {
   assert.equal(await find('#how-title').innerText(), 'ヘルプ');
   assert.ok(await find('#guide-skip').isChecked());
   await check('guide-ja');
+  const jaComparison = await checkComparison('ja');
+  assert.match(jaComparison, /銀枠特性を2色.*7種類ずつ/);
+  assert.match(jaComparison, /黄7種類.*青4種類.*赤と紫が各2種類.*334,500.*285,500/);
+  assert.match(jaComparison, /スキル.*安定/);
   assert.match(await notice.innerText(), /PC・タブレット/);
   assert.match(await contact.innerText(), /Contact/);
   await contact.scrollIntoViewIfNeeded();
   await check('contact-ja');
   assert.deepEqual(await find('.panes button').allTextContents(), ['30万からもう一歩', '限界まで伸ばそう']);
-  assert.match(await find('#guide-panel-start dt').nth(1).innerText(), /今までのツール/);
-  assert.match(await comparison.innerText(), /銀枠特性を2色.*7種類ずつ/);
-  assert.match(await comparison.innerText(), /黄7種類.*青4種類.*赤と紫が各2種類.*334,500.*285,500/);
-  assert.match(await comparison.innerText(), /スキル.*安定/);
   assert.equal(await find('#guide-panel-start dt').nth(3).innerText(), '所持カードをチェック');
   assert.equal(await notice.locator('li').count(), 2);
   assert.match(await notice.innerText(), /^現在β版のため/);

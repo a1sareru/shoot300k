@@ -197,6 +197,7 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   width: min(310px, 100%);
+  margin-inline: auto;
   padding: 3px;
   border: 1px solid var(--control-line);
   border-radius: 24px;
@@ -1227,9 +1228,6 @@
   }
   #planner .gh-dashboard {
     padding: 4px 0;
-  }
-  #planner .panes {
-    margin-inline: auto;
   }
   #planner .tiles {
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -2276,7 +2274,8 @@ body {
   width: 28px;
   color: var(--accent);
 }
-#planner .skill-fold::after {
+#planner .skill-fold::after,
+#planner .guide-fold::after {
   content: '';
   display: inline-block;
   width: 7px;
@@ -2285,7 +2284,8 @@ body {
   border-width: 0 2px 2px 0;
   transform: translateY(-2px) rotate(45deg);
 }
-#planner .skill-fold[aria-expanded='true']::after {
+#planner .skill-fold[aria-expanded='true']::after,
+#planner .guide-fold[aria-expanded='true']::after {
   transform: translateY(2px) rotate(225deg);
 }
 @container (width < 580px) {
@@ -2497,6 +2497,29 @@ body {
 #planner #guide-panel-start > dd:first-of-type li::marker {
   color: currentColor;
 }
+#planner .guide-fold {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--soft);
+  text-align: start;
+}
+#planner .guide-fold::after {
+  flex-shrink: 0;
+}
+#planner .guide-comparison {
+  padding: 4px 10px;
+}
+#planner .guide-comparison a {
+  white-space: nowrap;
+}
+#planner .guide-comparison p {
+  margin-top: 5px;
+  line-height: inherit;
+}
 #planner .guide-contact {
   display: block;
   border-top: 1px solid var(--line);
@@ -2511,6 +2534,16 @@ body {
 }
 #planner .guide-warning {
   display: block;
+}
+#planner .guide-import {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-block: 4px;
+  padding: 3px 6px;
+  background: var(--soft);
+  overflow-wrap: anywhere;
+  user-select: all;
 }
 #planner .guide-ranking strong {
   display: block;

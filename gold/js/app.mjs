@@ -1443,7 +1443,22 @@ function start(data, meta, catalogs) {
       panel.setAttribute('role', 'tabpanel');
       panel.setAttribute('aria-labelledby', tab.id);
       panel.tabIndex = 0;
-      for (const [heading, text] of entries) panel.append(part('dt', '', heading), part('dd', '', text));
+      for (const [heading, text, foldId] of entries) {
+        const term = part('dt', ''), answer = part('dd', '', text);
+        if (foldId) {
+          const toggle = part('button', 'guide-fold', heading);
+          answer.id = foldId;
+          answer.hidden = true;
+          toggle.setAttribute('aria-controls', foldId);
+          toggle.setAttribute('aria-expanded', 'false');
+          toggle.onclick = () => {
+            answer.hidden = !answer.hidden;
+            toggle.setAttribute('aria-expanded', String(!answer.hidden));
+          };
+          term.append(toggle);
+        } else term.append(heading);
+        panel.append(term, answer);
+      }
       tabs.append(tab);
       panels.append(panel);
       return panel;
@@ -1454,18 +1469,21 @@ function start(data, meta, catalogs) {
       return line;
     });
     const mixed = tr('mode.mixedTip') + tr('mode.mixed'), pure = tr('mode.pure');
-    const comparison = part('div', '');
+    const comparison = part('div', 'guide-comparison');
+    const advice = part('strong', '', tr('help.classicAdvice'));
+    advice.append(' ', guideLink($('#old-site').href, tr('help.classicTool')));
     comparison.append(
-      part('strong', 'guide-warning', tr('help.classicAdvice')),
-      tr('help.classicReason'),
-      guideList(tr('help.classicExample'), tr('help.classicRisk')),
+      advice,
+      part('p', '', tr('help.classicReason')),
+      part('p', '', tr('help.classicExample')),
+      part('p', '', tr('help.classicRisk')),
     );
     const start = section('start', tr('help.start'), [
       [tr('help.before'), guideList(...notices)],
-      [tr('help.classicQuestion'), comparison],
+      [tr('help.classicQuestion'), comparison, 'guide-classic'],
       [tr('help.mode'), guideList(tr('help.modeMixed', { mixed }), tr('help.modePure', { pure }))],
       [tr('help.choose'), part('span', 'guide-lines', tr('help.chooseText'))],
-      [tr('trial.tab'), tr('trial.help', { pure })],
+      [tr('trial.tab'), part('span', 'guide-lines', tr('trial.help', { pure }))],
       [tr('help.tips'), guideList(tr('help.tipsMap'), tr('help.tipsMixed', { mixed }), tr('help.tipsPure', { pure }))],
       [tr('help.backup'), tr('help.backupText')],
     ]);
@@ -1493,7 +1511,11 @@ function start(data, meta, catalogs) {
       tr('help.batchAfterUndo'),
     );
     const importHelp = part('div', '', tr('help.importText'));
-    importHelp.append(part('strong', 'guide-warning', tr('help.importReset')), tr('help.importKeep'));
+    importHelp.append(
+      part('code', 'guide-import', '1075,90,893|80:1075,90;95:893'),
+      tr('help.importKeep'),
+      part('strong', 'guide-warning', tr('help.importReset')),
+    );
     section('cards', tr('help.cards'), [
       [tr('help.compat'), compatibility],
       [tr('help.ssr'), tr('help.ssrText')],
@@ -1501,11 +1523,11 @@ function start(data, meta, catalogs) {
       [tr('picker.own'), tr('help.own', { filter: tr('picker.pure') })],
       [tr('picker.tier'), tr('help.tier')],
       [tr('picker.batch'), batchHelp],
-      [flowerBadge(), tr('help.petals')],
+      [flowerBadge(), part('span', 'guide-lines', tr('help.petals'))],
       [tr('help.import'), importHelp],
     ]);
     section('points', tr('help.points'), [
-      [tr('help.formula'), tr('help.scope')],
+      [tr('help.formula'), tr('help.scope', { mixed, pure })],
       [tr('help.base'), scoreGuide()],
       [tr('help.sameSilver'), sameColorTable(silverGroups, sameSilver, silverBase)],
       [tr('help.sameGold'), goldGuide()],
@@ -1520,11 +1542,11 @@ function start(data, meta, catalogs) {
       [tr('help.requirements'), requirementExample()],
       [tr('help.priorities'), rankingGuide()],
       [tr('help.narrow'), guideList(tr('help.limits'), tr('help.refine'))],
-      [pure, guideList(tr('help.pureCards'), tr('help.pureScore'), tr('help.pureCost'), tr('help.pureMust'))],
+      [pure, guideList(tr('help.pureCards'), tr('help.pureScore'), tr('help.pureCost'), tr('help.pureSave'), tr('help.pureMust'))],
       [tr('help.sources'), traitExamples()],
     ]);
     const items = section('skills', tr('help.skills'), [
-      [tr('skill.filter'), tr('help.skillFilter')],
+      [tr('skill.filter'), guideList(tr('help.skillFilter'), tr('help.skillTip'))],
       [tr('skill.score'), guideList(tr('help.skillScore'), tr('help.skillMixed', { mixed }), tr('help.skillPure', { pure }))],
     ]);
     let group = '';
