@@ -47,7 +47,9 @@ export function inventory(data) {
     const changed = order.filter((i) => Object.hasOwn(box, i) && next[i] !== box[i]).length;
     const reset = order.filter((i) => box[i] > 75 && next[i] === 75).length;
     const text =
-      tr('input.summary', { added, removed, changed }) + (reset ? tr('input.reset', { reset }) : '');
+      tr('input.summary', { added, removed, changed }) +
+      (reset ? tr('input.reset', { reset }) : '') +
+      (removed ? tr('input.replace') : '');
     return { next, order, edited, text };
   }
   function format(box, order) {

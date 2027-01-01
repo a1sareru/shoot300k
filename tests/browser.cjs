@@ -399,6 +399,7 @@ async function skillHelp(browser, mobile) {
         await summary("display").click();
         assert.ok(await resetHelp.isVisible());
         assert.equal(await resetHelp.textContent(), dict["guide.reset"]);
+        assert.equal(await guide.locator('[data-i18n="guide.saveImage"]').innerText(), dict["guide.saveImage"]);
         if (mobile) await skills.tap();
         else await skills.click();
         assert.equal(await skills.getAttribute("aria-selected"), "true");

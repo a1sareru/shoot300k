@@ -86,6 +86,8 @@ test("guide examples use the visible skill, sorting and preset labels", () => {
             assert.ok(dict["prophecy-special-note"].includes(dict[key]), lang + " " + key);
         }
         assert.match(dict["guide.display"], /30/);
+        assert.ok(dict["guide.saveImage"].includes(dict["ui.saveImage"]), lang);
+        assert.match(dict["guide.saveImage"], /PNG/);
         assert.match(dict["guide.reset"], /0/);
         assert.match(dict["guide.fifth"], /★/);
     }

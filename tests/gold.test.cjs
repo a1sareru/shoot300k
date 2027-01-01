@@ -57,13 +57,15 @@ test('Chinese import errors distinguish unknown, unowned and non-SSR cards', asy
     ['84,,4', '', /缺少卡号/],
     ['８４', '', /半角数字/],
     ['999999', '', /999999.*持有卡号/],
-    ['84', '80:999999', /999999.*等级串/],
+    ['84', '80:999999', /999999.*右侧/],
     ['84', '80:90', /持有卡号.*没有 90 号卡/],
     ['84,4', '80:4', /4 号卡不是 SSR/],
     ['84', '80:84;95:84', /84 号卡指定了多个等级/],
     ['84', '79:84', /79:84.*75、80、85、90、95、100.*80:1075,90;95:893;100:114/],
   ]) assert.throws(() => io.parse(ids, levels, {}, tr), reason);
   const preview = io.parse('84,90', '85:90', {84: 100, 90: 75}, tr);
+  assert.doesNotMatch(preview.text, /未列出的卡/);
+  assert.match(io.parse('84', undefined, preview.next, tr).text, /移除 1 张.*未列出的卡/);
   assert.match(preview.text, /等级变更 2 张.*其中 1 张回到 Lv\.75/);
 });
 

@@ -9,6 +9,7 @@ import {
   isGold,
   preset,
   MIN_SCORE,
+  TARGET,
   silverCounts,
   sameSilver,
   sameGold,
@@ -446,7 +447,10 @@ function start(data, meta, catalogs) {
             : count + (k === 'people' ? tr('choice.peopleUnit') : tr('choice.mapUnit'));
       const castle = k === 'people' && useCastle();
       const label = k === 'map' ? tr('choice.map') : tr('choice.person');
-      const compact = k === 'map' ? tr('choice.mapCount', { count }) : tr('choice.personCount', { count });
+      const shownCount = count || tr('choice.allSelected');
+      const compact = k === 'map'
+        ? tr('choice.mapCount', { count: shownCount })
+        : tr('choice.personCount', { count: shownCount });
       toggle.replaceChildren(
         part('span', 'choice-full', label + ' · ' + (castle ? tr('castle.preset') : selected)),
         part('span', 'choice-count', compact),
@@ -747,6 +751,7 @@ function start(data, meta, catalogs) {
     if (mixed) {
       set('#trait-limits strong', tr('limits.title'));
       set('#trait-limits .or', tr('limits.or'));
+      set('#limits-tip', tr('limits.tip'));
       for (const key of Object.keys(traitLimits)) {
         const select = $('#' + key + '-traits');
         select.previousElementSibling.textContent = key === 'min' ? tr('limits.min') : tr('limits.any');
@@ -1520,7 +1525,7 @@ function start(data, meta, catalogs) {
       [tr('help.compat'), compatibility],
       [tr('help.ssr'), tr('help.ssrText')],
 
-      [tr('picker.own'), tr('help.own', { filter: tr('picker.pure') })],
+      [tr('picker.own'), tr('help.own', { pure, filter: tr('picker.pure') })],
       [tr('picker.tier'), tr('help.tier')],
       [tr('picker.batch'), batchHelp],
       [flowerBadge(), part('span', 'guide-lines', tr('help.petals'))],
@@ -1533,17 +1538,22 @@ function start(data, meta, catalogs) {
       [tr('help.sameGold'), goldGuide()],
       [tr('help.cross'), crossGuide()],
     ]);
-    const externalHelp = part('div', '', tr('help.mixedExternal'));
+    const entered = Math.round($('#target-score').valueAsNumber * 10000);
+    const target = (Number.isSafeInteger(entered) && entered >= MIN_SCORE ? entered : TARGET) / 10000;
+    const direct = tr('result.direct', { target });
+    const external = tr('result.external');
+    const externalHelp = part('div', '', tr('help.mixedExternal', { external }));
     const scoreNote = part('strong', 'guide-warning', tr('help.mixedScore'));
     externalHelp.append(scoreNote);
     section('teams', tr('help.teams'), [
       [mixed, guideList(tr('help.mixedCards'), tr('help.mixedMust'))],
-      [tr('help.results'), guideList(tr('help.mixedDirect'), externalHelp, tr('help.cheaper'))],
+      [tr('help.results'), guideList(tr('help.mixedDirect', { direct }), externalHelp, tr('help.cheaper'), tr('help.distribution'))],
       [tr('help.requirements'), requirementExample()],
       [tr('help.priorities'), rankingGuide()],
       [tr('help.narrow'), guideList(tr('help.limits'), tr('help.refine'))],
       [pure, guideList(tr('help.pureCards'), tr('help.pureScore'), tr('help.pureCost'), tr('help.pureSave'), tr('help.pureMust'))],
       [tr('help.sources'), traitExamples()],
+      [tr('result.saveImage'), tr('help.saveImage')],
     ]);
     const items = section('skills', tr('help.skills'), [
       [tr('skill.filter'), guideList(tr('help.skillFilter'), tr('help.skillTip'))],
