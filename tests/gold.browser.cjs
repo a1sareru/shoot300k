@@ -134,7 +134,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await notice.innerText(), /电脑或平板/);
   assert.equal(await find('[data-view="pick"]').innerText(), '持有卡确认');
   assert.equal(await find('#guide-panel-start dt').nth(2).innerText(), '持有卡确认');
-  assert.equal(await find('[data-pane="pure"] b').innerText(), '金框编组');
+  assert.equal(await find('[data-pane="pure"] b').innerText(), '冲击极限分');
   const contact = find('#guide-panel-start dd:last-child .guide-contact');
   assert.match(await contact.innerText(), /^Contact/);
   assert.equal(await contact.locator('a').getAttribute('href'), 'mailto:a1sareru@outlook.jp');
@@ -207,7 +207,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('#gh-out').getAttribute('placeholder'), /84,560\|80:84/);
   assert.match(await find('#cache-note').innerText(), /一键复制/);
   await checkPhoneFont('#gh-out', '13px');
-  assert.deepEqual(await find('.panes b').allTextContents(), ['目标分配队', '金框编组']);
+  assert.deepEqual(await find('.panes b').allTextContents(), ['再高一点', '冲击极限分']);
   assert.equal(await find('[data-pane=mixed]').getAttribute('aria-pressed'), 'true');
   assert.equal(await find('#card-floor').inputValue(), '30');
   assert.equal(await find('#target-score').inputValue(), '35');
