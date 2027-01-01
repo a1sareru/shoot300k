@@ -1051,6 +1051,12 @@ function start(data, meta, catalogs) {
     return ids ? `${ids}|${levels || '-'}` : '';
   }
   const parse = (top, lower) => io.parse(top, lower, state.box, tr, shared?.levels());
+  function imageTrait(token) {
+    return {
+      name: token.querySelector('[lang="ja"]').textContent,
+      tone: Array.from(token.classList).find(cls => cls.startsWith('tone')),
+    };
+  }
   // Read only this plan, including closed EP details but excluding sibling alternatives.
   function imageGuide(body, team, ctx) {
     const result = body.querySelector(':scope > .external') || body;
@@ -1060,26 +1066,26 @@ function start(data, meta, catalogs) {
     const extra = team.parts || team.index == null ? '' : summary?.textContent || coverage(ctx, team);
     const text = hint?.textContent || (team.index == null ? tr('result.direct') : '');
     rows.push({ text: text || extra, hint: text ? extra : '' });
-    const traits = el => Array.from(el.querySelectorAll('.token [lang="ja"]'), t => t.textContent);
+    const traits = el => Array.from(el.querySelectorAll('.token'), imageTrait);
     for (const line of result.querySelectorAll(':scope > .token-row')) {
-      rows.push({ text: line.firstChild.textContent, hint: traits(line).join('　') });
+      rows.push({ text: line.firstChild.textContent, groups: traits(line).map(t => [t]) });
     }
     const pairs = result.querySelector(':scope > .more');
     if (pairs) {
       rows.push({
         text: pairs.querySelector('summary').textContent,
-        hint: Array.from(pairs.querySelectorAll('.tagset'), pair => traits(pair).join(' + ')).join('　／　'),
+        groups: Array.from(pairs.querySelectorAll('.tagset'), traits),
       });
     }
     const head = result.querySelector(':scope > .route-head .tagset');
-    if (head) rows.push({ heading: head.firstChild.textContent, reward: traits(head).join(' · ') });
+    if (head) rows.push({ heading: head.firstChild.textContent, reward: traits(head) });
     for (const ep of result.querySelectorAll(':scope > .routes .ep')) {
       const option = ep.querySelector('.option');
       rows.push({
         source: ep.querySelector('.source').textContent.replace(/^★/, ''),
         text: ep.querySelector('.ep-title').textContent,
         hint: option ? '→ ' + option.textContent : '',
-        reward: traits(ep).join(' · '),
+        reward: traits(ep),
       });
     }
     return rows;
@@ -1101,12 +1107,12 @@ function start(data, meta, catalogs) {
           const upgrade = team.upgrades.includes(id);
           const traits = Array.from(item.querySelectorAll('.pair .token'), token => {
             const locked = !upgrade && token.querySelector('svg');
-            return token.textContent + (locked ? ' (' + tr('trait.locked') + ')' : '');
+            return { ...imageTrait(token), note: locked ? tr('trait.locked') : '' };
           });
           return {
             id, name: item.querySelector('.work').textContent + ' ' + item.querySelector('.person').textContent,
             image: item.querySelector('.card-link img').src,
-            detail: traits.join(' · '),
+            traits,
             status: item.querySelector('.tap').textContent.replace(' ↻', '') + (upgrade ? ' → 100' : ''),
             highlight: id === team.loan,
           };

@@ -314,18 +314,25 @@ module.exports = async function gold(browser, origin, width) {
       const proto = CanvasRenderingContext2D.prototype;
       const original = proto.fillText;
       const lines = [];
+      const colors = {};
       proto.fillText = function (text, ...args) {
         lines.push(text);
+        (colors[text] ??= []).push(this.fillStyle);
         original.call(this, text, ...args);
       };
       window.readImage = () => {
         proto.fillText = original;
-        return lines.join('');
+        return { text: lines.join(''), colors };
       };
     });
     await require('./teamImage.cjs')(page, body.locator('.save-team').first(), ids, 780 + events * 62);
     const rendered = await page.evaluate(() => window.readImage());
-    for (const text of expected) assert.ok(rendered.includes(text), text);
+    for (const text of expected) assert.ok(rendered.text.includes(text), text);
+    const palette = { tone1: '#6c4900', tone2: '#922c3a', tone3: '#11603e', tone4: '#205688', tone5: '#68399b', tone6: '#8b285a' };
+    const tokens = await body.evaluate(el => Array.from(el.querySelectorAll(
+      ':scope > .crew .token, :scope > .external .token, :scope > .routes .token, :scope > .route-head .token',
+    ), t => [t.querySelector('[lang=ja]').textContent, t.className.match(/tone\d/)[0]]));
+    for (const [name, tone] of tokens) assert.ok(rendered.colors[name]?.includes(palette[tone]), name + ' ' + tone);
   }
   await checkImage();
   await check('pure');

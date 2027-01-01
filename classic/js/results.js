@@ -39,7 +39,10 @@ async function saveTeam(button, state) {
             const missing = !state.owned.has(id);
             return {
                 id, name: card.title, image: `public/images/card_icons/Card_icon_${id}.png`,
-                detail: card.tags.map(tag => state.traits[tag]?.[1] || "#" + tag).join(" · "),
+                traits: card.tags.map(tag => {
+                    const [color, name] = state.traits[tag] || [0, "#" + tag];
+                    return {name, tone: "color-" + color};
+                }),
                 status: missing ? getI18n("ui.unowned") : "", highlight: missing,
             };
         });
