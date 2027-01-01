@@ -116,8 +116,7 @@
 #planner .gh-nav,
 #planner .actions,
 #planner .seg,
-#planner .cost,
-#planner .panes {
+#planner .cost {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -169,15 +168,13 @@
 #planner #gh-result {
   border-left: 1px solid var(--line);
 }
-#planner .seg,
-#planner .panes {
+#planner .seg {
   gap: 0;
   border: 1px solid var(--line);
   border-radius: 3px;
   overflow: hidden;
 }
-#planner .seg button,
-#planner .panes button {
+#planner .seg button {
   flex: 1 1 auto;
   border-radius: 0;
   padding: 5px 12px;
@@ -185,26 +182,69 @@
   color: var(--sub);
   white-space: nowrap;
 }
-#planner .seg button + button,
-#planner .panes button + button {
+#planner .seg button + button {
   border-left: 1px solid var(--line);
 }
 #planner .seg button[aria-pressed='true'],
-#planner .panes button[aria-pressed='true'],
 #planner .brushes button:enabled:hover {
   background: var(--button);
   color: var(--on);
 }
-#planner .panes button {
-  font-size: 13px;
-  min-height: 34px;
-  flex-basis: 50%;
+/* Two exclusive modes share a sliding highlight. */
+#planner .panes {
+  isolation: isolate;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(310px, 100%);
+  padding: 3px;
+  border: 1px solid var(--control-line);
+  border-radius: 24px;
+  background: var(--soft);
 }
-#planner .panes button b {
-  font-weight: 500;
+#planner .gold .panes button {
+  padding: 3px 6px;
+  min-height: 42px;
+  border-radius: 22px;
+  background: transparent;
+  color: var(--sub);
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+#planner .gold .panes button[aria-pressed='true'] {
+  color: var(--on);
+  font-size: 14px;
+}
+#planner .panes b {
+  font-weight: 600;
+}
+#planner .panes::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc(50% - 3px);
+  background: var(--button);
+  border-radius: 22px;
+  z-index: -1;
+}
+#planner .panes:has([data-pane='pure'][aria-pressed='true'])::before {
+  transform: translateX(100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #planner .panes::before {
+    transition: transform 180ms ease-out;
+  }
+  #planner .panes button {
+    transition: font-size 180ms ease-out, color 180ms ease-out;
+  }
 }
 #planner .panes button small {
-  display: none;
+  display: block;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.1;
+  margin-bottom: 1px;
 }
 #planner .hint,
 #planner #gh-feedback,
@@ -686,7 +726,6 @@
 }
 #planner button,
 #planner .seg,
-#planner .panes,
 #planner .findbox,
 #planner textarea,
 #planner #gh-guide,
@@ -795,8 +834,7 @@
   height: 29px;
   flex: 1 1 125px;
 }
-#planner .seg button,
-#planner .panes button {
+#planner .seg button {
   border-radius: 0;
   padding: 3px 10px;
   min-height: 28px;
@@ -845,13 +883,6 @@
 }
 #planner button.solid {
   padding: 4px 12px;
-}
-#planner .panes {
-  width: max-content;
-  max-width: 100%;
-}
-#planner .panes button {
-  padding: 4px 16px;
 }
 #planner .inventory-editor {
   position: relative;
@@ -1199,12 +1230,6 @@
   }
   #planner .panes {
     margin-inline: auto;
-  }
-  #planner .gold .panes button {
-    flex-basis: auto;
-    padding-inline: 8px;
-    min-height: 26px;
-    font-size: 12px;
   }
   #planner .tiles {
     grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -1798,6 +1823,7 @@ body {
   padding-bottom: 5px;
   font-size: 12px;
 }
+#planner #shown-needed,
 #planner #trait-limits select {
   font: inherit;
   color: var(--accent);
@@ -2076,6 +2102,14 @@ body {
     gap: 1px;
     padding-top: 4px;
   }
+  #planner #target-options > label {
+    flex: 1 1 0;
+    display: grid;
+    gap: 3px;
+  }
+  #planner #target-options input {
+    width: 100%;
+  }
   #planner .adjust {
     gap: 4px 6px;
   }
@@ -2300,15 +2334,10 @@ body {
 #planner .skill-full {
   font-weight: 500;
 }
-#planner .panes {
-  background: var(--soft);
-}
-#planner .panes [aria-pressed='true'],
 #planner .seg [aria-pressed='true'] {
   background: var(--tint);
   color: var(--accent);
 }
-#planner .panes button[aria-pressed='true'],
 #planner .seg button[aria-pressed='true'] {
   background: light-dark(#dbe9f7, #2c4660);
   color: light-dark(#244e76, #dfecfc);
@@ -2483,6 +2512,17 @@ body {
 #planner .guide-warning {
   display: block;
 }
+#planner .guide-ranking strong {
+  display: block;
+  padding: 6px 9px;
+  background: var(--soft);
+  color: var(--accent);
+  border-left: 3px solid var(--accent);
+  margin-bottom: 6px;
+}
+#planner .guide-ranking .hint {
+  margin-top: 5px;
+}
 #planner .guide-requirements > div + div {
   margin-top: 4px;
 }
@@ -2622,16 +2662,13 @@ body {
   border-bottom-color: var(--accent);
 }
 #planner .seg,
-#planner .panes,
 #planner .seg button + button,
-#planner .panes button + button,
 #planner #gh-conditions [data-choose][aria-expanded='false']:not(.active-score),
 #planner .brushes button,
 #planner #gh-filters button {
   border-color: var(--control-line);
 }
 #planner .seg button[aria-pressed='true'],
-#planner .panes button[aria-pressed='true'],
 #planner #gh-review[aria-pressed='true'],
 #planner #gh-lv-filter[aria-expanded='true'],
 #planner .choices .bar button[aria-pressed='true'] {
@@ -2824,7 +2861,6 @@ body {
     padding-inline: 2px;
   }
   #planner .gh-nav button,
-  #planner .panes button,
   #planner .seg button {
     padding-block: 3px;
   }

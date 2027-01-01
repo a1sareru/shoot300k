@@ -1,3 +1,4 @@
+export const MIN_SCORE = 300000;
 export const TARGET = 350000;
 export const defaultActors = [
   'Arthur',
@@ -78,6 +79,8 @@ export function createContext(data, opts = {}) {
     limit = Infinity,
     sort = 'fees',
     threshold = 850000,
+    target = TARGET,
+    minScore = MIN_SCORE,
     must = [],
     fees = false,
     rank = 'score',
@@ -127,6 +130,8 @@ export function createContext(data, opts = {}) {
     limit,
     sort,
     threshold,
+    target,
+    minScore,
     must,
     fees,
     rank,
@@ -154,6 +159,16 @@ export const sameGold = cumulative(goldGroups),
 export const silverBase = 600,
   goldBase = 1000,
   crossBonus = 2000;
+// Sets and Maps both supply unique trait IDs. Pink silver only adds base points.
+export function silverCounts(data, silver) {
+  const colors = [0, 0, 0, 0, 0];
+  for (const id of silver.keys()) {
+    const color = data.silver[id]?.[0];
+    if (color) colors[color - 1]++;
+  }
+  return colors;
+}
+
 export function score(mask, detail = false) {
   let tags = 0,
     pairs = 0,

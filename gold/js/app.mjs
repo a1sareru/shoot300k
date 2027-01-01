@@ -8,7 +8,8 @@ import {
   routes,
   isGold,
   preset,
-  TARGET,
+  MIN_SCORE,
+  silverCounts,
   sameSilver,
   sameGold,
   goldGroups,
@@ -61,7 +62,7 @@ function start(data, meta, catalogs) {
   const io = inventory(data);
   let shared, syncedBox;
   const defaults = () => ({
-    pane: 'pure',
+    pane: 'mixed',
     editor: 'own',
     lang: navigator.language.startsWith('ja') ? 'ja' : 'zh',
     rank: 'score',
@@ -180,7 +181,7 @@ function start(data, meta, catalogs) {
     map: wiki.maps.filter((m) => m.id <= 21).map((m) => m.id),
     people: Object.keys(wiki.characters),
   };
-  const traitLimits = { min: 1, any: 2 };
+  const traitLimits = { min: 0, any: 0 };
   const maxTraits = Math.max(...routes(wiki, [], []).map((path) => path.tags.length));
   const people = { pure: new Set(defaultActors), mixed: new Set() };
   const castleSelected = () =>
@@ -531,6 +532,8 @@ function start(data, meta, catalogs) {
       pureIgnoreFee: budgets.pure.unlimited,
       pureBudget: budgets.pure.value,
       threshold: $('#threshold').value,
+      cardFloor: $('#card-floor').value,
+      targetScore: $('#target-score').value,
       budget: budgets.mixed.value,
       map: [...choices.map],
       people: [...people.pure],
@@ -608,7 +611,14 @@ function start(data, meta, catalogs) {
       }
       if (nums.includes(c.loanLevel)) loanLevel = c.loanLevel;
       allowLoan = c.allowLoan !== false;
+      // Migrate the old two-color mode once, dropping its restrictive default.
+      if (c.targetScore === undefined) state.pane = 'mixed';
+      for (const [id, value] of [['card-floor', c.cardFloor], ['target-score', c.targetScore]]) {
+        if (Number.isFinite(+value) && +value >= 30) $('#' + id).value = value;
+      }
+      const oldDefault = c.targetScore === undefined && c.traitLimits?.min === 1 && c.traitLimits.any === 2;
       for (const key of Object.keys(traitLimits)) {
+        if (oldDefault) break;
         const limit = c.traitLimits?.[key];
         if (Number.isInteger(limit) && limit >= 0 && limit <= maxTraits) traitLimits[key] = limit;
       }
@@ -730,6 +740,9 @@ function start(data, meta, catalogs) {
     $('.gold').setAttribute('aria-label', $('h2').textContent);
     set('#old-site', tr('nav.legacy'));
     $('#pure-options').hidden = mixed;
+    $('#target-options').hidden = !mixed;
+    set('#target-label', tr('mixed.target'));
+    set('#floor-label', tr('mixed.floor'));
     $('#trait-limits').hidden = !mixed;
     if (mixed) {
       set('#trait-limits strong', tr('limits.title'));
@@ -789,7 +802,7 @@ function start(data, meta, catalogs) {
     discard(state.pane);
     render();
   };
-  for (const key of ['budget', 'threshold'])
+  for (const key of ['budget', 'threshold', 'target-score', 'card-floor'])
     $('#' + key).oninput = () => {
       if (key === 'budget') budgets[state.pane].value = $('#budget').value;
       discard(state.pane);
@@ -804,6 +817,8 @@ function start(data, meta, catalogs) {
     return {
       box: state.box,
       threshold: Math.round($('#threshold').valueAsNumber * 10000),
+      minScore: Math.round($('#card-floor').valueAsNumber * 10000),
+      target: Math.round($('#target-score').valueAsNumber * 10000),
       limit: budgets[state.pane].unlimited ? Infinity : $('#budget').valueAsNumber,
       sort: state.sort,
       rank: state.rank,
@@ -843,12 +858,16 @@ function start(data, meta, catalogs) {
       status.textContent = tr('calc.invalidMinimum');
       return;
     }
+    if (!pure && [opt.minScore, opt.target].some(v => !Number.isSafeInteger(v) || v < MIN_SCORE)) {
+      status.textContent = tr('calc.invalidScores');
+      return;
+    }
     if (!budgets[mode].unlimited && !(opt.limit >= 0 && Number.isSafeInteger(opt.limit))) {
       status.textContent = tr('calc.invalidBudget');
       return;
     }
     choosing = '';
-    const r = { mode, ctx: createContext(data, opt), section: 'direct', start: 0, scroll: 0 };
+    const r = { mode, ctx: createContext(data, opt), section: 'direct', start: 0, scroll: 0, floor: opt.minScore, needed: 0 };
     try {
       r.worker = new Worker(new URL('worker.mjs', import.meta.url), { type: 'module' });
     } catch {
@@ -886,7 +905,7 @@ function start(data, meta, catalogs) {
       results[mode] = r;
       computed.add(mode);
       status.textContent = '';
-      if (!pure && !r.meta.total && r.meta.external && r.section === 'direct') {
+      if (!pure && !r.meta.total && r.meta.external && r.section === 'direct' && !r.refined) {
         requestPage(r, 0, 'external');
         return;
       }
@@ -1065,7 +1084,7 @@ function start(data, meta, catalogs) {
     const hint = body.querySelector(':scope > .plan-info > .hint');
     const summary = body.parentElement?.querySelector(':scope > summary .coverage');
     const extra = team.parts || team.index == null ? '' : summary?.textContent || coverage(ctx, team);
-    const text = hint?.textContent || (team.index == null ? tr('result.direct') : '');
+    const text = hint?.textContent || (team.index == null ? tr('result.direct', { target: ctx.target / 10000 }) : '');
     rows.push({ text: text || extra, hint: text ? extra : '' });
     const traits = el => Array.from(el.querySelectorAll('.token'), imageTrait);
     for (const line of result.querySelectorAll(':scope > .token-row')) {
@@ -1091,13 +1110,19 @@ function start(data, meta, catalogs) {
     }
     return rows;
   }
+  function silverLabel(team) {
+    const tags = new Set(team.ids.flatMap(id => byId.get(id).tags));
+    const counts = silverCounts(data, tags);
+    const full = counts.flatMap((n, i) => n === 7 ? [tr('result.colors')[i + 1]] : []);
+    if (full.length === 2) return full.join(tr('result.separator')) + tr('result.silver');
+    const distribution = counts.filter(Boolean).sort((a, b) => b - a).join('+');
+    return tr('result.distribution', { distribution });
+  }
   function saveButton(team, ctx) {
     const button = action(tr('result.saveImage'), async () => {
       button.disabled = true;
       try {
-        const title = team.parts
-          ? tr('mode.pure')
-          : team.colors.map(i => tr('result.colors')[i]).join(tr('result.separator')) + tr('result.silver');
+        const title = team.parts ? tr('mode.pure') : silverLabel(team);
         const summary = points(team.score) + '  ·  ' + tr('budget.unit') + ' × ' + team.fee;
         const context = ctx || createContext(data, parameters());
         // The pinned sidebar only shows portraits. Render its refreshed plan offscreen.
@@ -1359,6 +1384,15 @@ function start(data, meta, catalogs) {
     result.append(tr('score.crossRule', { bonus: fmt(crossBonus) }), example);
     return result;
   }
+  function rankingGuide() {
+    const box = part('div', 'guide-ranking');
+    box.append(part('strong', '', tr('help.rankExample')));
+    const list = part('ol', 'guide-list');
+    for (const step of [tr('help.first'), tr('help.second'), tr('help.third')])
+      list.append(part('li', '', step));
+    box.append(list, part('p', 'hint', tr('help.rankNote')));
+    return box;
+  }
   function requirementExample() {
     const result = part('div', 'guide-requirements');
     const text = tr('help.requirementsText', { both: tr('coverage.both') });
@@ -1419,12 +1453,13 @@ function start(data, meta, catalogs) {
       if (emphasis) line.append(part('strong', '', emphasis));
       return line;
     });
+    const mixed = tr('mode.mixed'), pure = tr('mode.pure');
     const start = section('start', tr('help.start'), [
       [tr('help.before'), guideList(...notices)],
-      [tr('help.mode'), tr('help.modeText')],
+      [tr('help.mode'), part('span', 'guide-lines', tr('help.modeText', { mixed, pure }))],
       [tr('help.choose'), part('span', 'guide-lines', tr('help.chooseText'))],
-      [tr('trial.tab'), tr('trial.help')],
-      [tr('help.tips'), guideList(tr('help.tipsPure'), tr('help.tipsMixed'), tr('help.tipsMap'))],
+      [tr('trial.tab'), tr('trial.help', { pure })],
+      [tr('help.tips'), guideList(tr('help.tipsMap'), tr('help.tipsMixed', { mixed }), tr('help.tipsPure', { pure }))],
       [tr('help.backup'), tr('help.backupText')],
     ]);
     const contact = part('small', 'guide-contact', tr('help.contact'));
@@ -1456,7 +1491,7 @@ function start(data, meta, catalogs) {
       [tr('help.compat'), compatibility],
       [tr('help.ssr'), tr('help.ssrText')],
 
-      [tr('picker.own'), tr('help.own')],
+      [tr('picker.own'), tr('help.own', { filter: tr('picker.pure') })],
       [tr('picker.tier'), tr('help.tier')],
       [tr('picker.batch'), batchHelp],
       [flowerBadge(), tr('help.petals')],
@@ -1473,18 +1508,17 @@ function start(data, meta, catalogs) {
     const scoreNote = part('strong', 'guide-warning', tr('help.mixedScore'));
     externalHelp.append(scoreNote);
     section('teams', tr('help.teams'), [
-      [tr('mode.pure'), guideList(tr('help.pureCards'), tr('help.pureScore'), tr('help.pureCost'), tr('help.pureMust'))],
-      [tr('mode.mixed'), guideList(part('span', 'guide-lines', tr('help.mixedCards')), tr('help.mixedMust'), tr('help.mixedDirect'), externalHelp)],
+      [mixed, guideList(tr('help.mixedCards'), tr('help.mixedMust'))],
+      [tr('help.results'), guideList(tr('help.mixedDirect'), externalHelp, tr('help.cheaper'))],
       [tr('help.requirements'), requirementExample()],
+      [tr('help.priorities'), rankingGuide()],
+      [tr('help.narrow'), guideList(tr('help.limits'), tr('help.refine'))],
+      [pure, guideList(tr('help.pureCards'), tr('help.pureScore'), tr('help.pureCost'), tr('help.pureMust'))],
       [tr('help.sources'), traitExamples()],
     ]);
-    const priorities = part('ol', 'guide-list');
-    for (const step of [tr('help.first'), tr('help.second'), tr('help.third')])
-      priorities.append(part('li', '', step));
     const items = section('skills', tr('help.skills'), [
       [tr('skill.filter'), tr('help.skillFilter')],
-      [tr('skill.score'), guideList(tr('help.skillScore'), tr('help.skillPure'), tr('help.skillMixed'))],
-      [tr('help.priorities'), priorities],
+      [tr('skill.score'), guideList(tr('help.skillScore'), tr('help.skillMixed', { mixed }), tr('help.skillPure', { pure }))],
     ]);
     let group = '';
     for (const k of skillKeys) {
@@ -1630,20 +1664,31 @@ function start(data, meta, catalogs) {
     };
     return button;
   }
+  // All variants have the same skill score. Rank directly achievable plans
+  // first, then apply the same difficulty order as the training results.
+  const trainingOrder = compareMixed('fees', true);
+  function compareVariants(a, b) {
+    if (a.index == null || b.index == null)
+      return Number(a.index != null) - Number(b.index != null) || a.fee - b.fee;
+    return trainingOrder(a, b);
+  }
   function refreshRow(row) {
     const ctx = results[state.pane]?.ctx || createContext(data, parameters());
     const live = { ...ctx, box: state.box };
     if (row.parts) return { ...row, ...cost(live, row.ids, row.loan, row.index) };
     const options = plans(live, row.ids, row.loan);
-    const optionsWithin = options.filter((p) => p.fee <= ctx.limit);
-    const best = optionsWithin.sort(
-      (a, b) =>
-        Number(b.score >= TARGET) - Number(a.score >= TARGET) ||
-        (a.score >= TARGET ? a.fee - b.fee : b.score - a.score || a.fee - b.fee),
-    )[0];
-    if (!best) return null;
-    const route = best.score < TARGET ? routeEvaluator(live)(best) : null;
-    return { ...best, ...route, colors: row.colors, weight: row.weight };
+    const optionsWithin = options.filter((p) => p.fee <= ctx.limit && p.score >= ctx.minScore);
+    const evaluate = results[state.pane]?.evaluate || routeEvaluator(live);
+    const valid = [];
+    for (const p of optionsWithin) {
+      if (p.score >= ctx.target) valid.push(p);
+      else {
+        const route = evaluate(p);
+        if (route) valid.push(Object.assign(p, route));
+      }
+    }
+    const best = valid.sort(compareVariants)[0] || optionsWithin.sort((a, b) => b.score - a.score)[0];
+    return best ? { ...best, weight: row.weight } : null;
   }
   function upgradeText(r) {
     return r.upgrades.length
@@ -1656,25 +1701,34 @@ function start(data, meta, catalogs) {
       : tr('result.current');
   }
   function coverage(ctx, plan) {
-    const { min, any } = externalDetails(ctx, plan);
-    return min === any ? tr('coverage.uniform', { any }) : tr('coverage.range', { min, any });
+    const { min, any } = plan;
+    const target = ctx.target / 10000;
+    return min === any ? tr('coverage.uniform', { any, target }) : tr('coverage.range', { min, any, target });
   }
   function externalBlock(ctx, p, key) {
     const box = part('div', 'external'),
       path = ctx.paths[p.index];
     if (!path) return box;
-    const { singles, pairs, fresh, any } = externalDetails(ctx, p);
+    const { singles, pairs, fresh, min, any, example } = externalDetails(ctx, p);
+    const target = ctx.target / 10000;
     const line = (label, names) => {
       const row = part('div', 'token-row', label);
       row.append(traitSet(path, names));
       box.append(row);
     };
-    if (singles.length === 1) line(tr('coverage.single'), singles);
-    else if (singles.length) line(tr('coverage.oneOf'), singles);
+    if (min < any) {
+      const { wins, ways } = p;
+      box.append(part('p', 'hint', min === 1
+        ? tr('coverage.oneRatio', { wins, ways })
+        : tr('coverage.ratio', { min, wins, ways })));
+    }
+    if (singles.length === 1) line(tr('coverage.single', { target }), singles);
+    else if (singles.length) line(tr('coverage.oneOf', { target }), singles);
+    if (min > 2 && min < any) line(tr('coverage.example', { min }), example);
     if (any > 1 && any <= fresh.length) {
       const duplicates = path.tags.length - fresh.length;
       const excluded = duplicates ? tr('coverage.duplicate', { duplicates }) : '';
-      const label = singles.length ? tr('coverage.orAny', { any }) : tr('coverage.anyOf', { any });
+      const label = singles.length ? tr('coverage.orAny', { any }) : tr('coverage.anyOf', { any, target });
       line(label + excluded, fresh);
     }
     if (pairs.length && any > 2) {
@@ -1708,7 +1762,9 @@ function start(data, meta, catalogs) {
         part(
           'span',
           'hint',
-          p.score >= TARGET ? tr('result.direct') : tr('result.remaining', { score: fmt(TARGET - p.score) }),
+          p.score >= r.ctx.target
+            ? tr('result.direct', { target: r.ctx.target / 10000 })
+            : tr('result.remaining', { target: r.ctx.target / 10000, score: fmt(r.ctx.target - p.score) }),
         ),
       );
     }
@@ -1744,28 +1800,21 @@ function start(data, meta, catalogs) {
       const extras = part('details', 'alternatives'),
         list = [];
       for (const option of plans({ ...r.ctx, box: state.box }, p.ids, p.loan)) {
-        if (option.fee >= p.fee) continue;
-        const route = option.score < TARGET ? r.evaluate(option) : null;
-        if (route || option.score >= TARGET) list.push({ ...option, ...route });
+        if (option.fee >= p.fee || option.score < r.ctx.minScore) continue;
+        const route = option.score < r.ctx.target ? r.evaluate(option) : null;
+        if (route || option.score >= r.ctx.target) list.push({ ...option, ...route });
       }
       if (list.length) {
         extras.append(part('summary', '', tr('result.cheaper') + ' · ' + list.length));
-        list.sort(
-          (a, b) =>
-            a.fee - b.fee ||
-            Number(b.score >= TARGET) - Number(a.score >= TARGET) ||
-            b.singles - a.singles ||
-            b.pairs - a.pairs,
-        );
+        list.sort(compareVariants);
         for (const option of list) {
           const line = part('details', 'option-detail');
           const altLabel = part('summary', '', flowers(option.fee));
           altLabel.append(
             ' · ' + points(option.score) + ' · ' + upgradeText(option),
-            part('span', 'coverage', option.index != null ? coverage(r.ctx, option) : tr('result.direct')),
+            part('span', 'coverage', option.index != null ? coverage(r.ctx, option) : tr('result.direct', { target: r.ctx.target / 10000 })),
           );
-          const alternative = { ...option, colors: p.colors };
-          line.append(altLabel, trialButton(alternative, r.ctx), saveButton(alternative, r.ctx));
+          line.append(altLabel, trialButton(option, r.ctx), saveButton(option, r.ctx));
           if (option.index != null)
             line.append(externalBlock(r.ctx, option, key + '-' + option.upgrades.join('-')));
           else line.append(part('p', 'hint', tr('result.internal')));
@@ -1821,26 +1870,66 @@ function start(data, meta, catalogs) {
       } else advice.textContent = tr('pure.empty');
     } else {
       const tabs = part('div', 'seg');
+      const target = r.ctx.target / 10000, floor = r.ctx.minScore / 10000;
       for (const [section, label, n] of [
-        ['direct', tr('result.direct'), meta.total],
+        ['direct', tr('result.direct', { target }), meta.total],
         ['external', tr('result.external'), meta.external],
       ]) {
         const button = action(label + tr('result.teamCount', { count: fmt(n) }), () => page(0, section));
         button.setAttribute('aria-pressed', String(r.section === section));
         tabs.append(button);
       }
-      stats.append(tabs, part('span', 'hint', tr('result.target') + fmt(meta.matched) + tr('calc.teamUnit')));
+      stats.append(tabs, part('span', 'hint', tr('result.target', { target, floor }) + fmt(meta.matched) + tr('calc.teamUnit')));
+      if (meta.matched) {
+        const label = part('label', 'jump', tr('result.floor'));
+        const input = part('input', '');
+        input.type = 'number';
+        input.step = 'any';
+        input.min = floor;
+        input.value = r.floor / 10000;
+        input.id = 'shown-floor';
+        label.append(input);
+        stats.append(label);
+        const refine = () => {
+          r.refined = r.floor !== r.ctx.minScore || !!r.needed;
+          requestPage(r, 0, r.section, { refine: { floor: r.floor, needed: r.needed } });
+        };
+        input.onchange = () => {
+          const value = Math.round(input.valueAsNumber * 10000);
+          r.floor = Number.isSafeInteger(value) ? Math.max(value, r.ctx.minScore) : r.ctx.minScore;
+          refine();
+        };
+        if (r.section === 'external') {
+          const need = part('select', '');
+          stats.append(part('span', 'hint', tr('result.anyFirst')));
+          need.id = 'shown-needed';
+          need.setAttribute('aria-label', tr('result.needed'));
+          [tr('result.allNeeded'), tr('result.one'), tr('result.two'), tr('result.more')].forEach(
+            (text, i) => need.add(new Option(text, i)),
+          );
+          need.value = r.needed;
+          need.onchange = () => {
+            r.needed = +need.value;
+            refine();
+          };
+          stats.append(need);
+        }
+      }
       if (!meta.matched) advice.textContent = r.ctx.must.length ? tr('result.noRequired') : tr('result.noTeams');
-      else if (!meta.total) {
+      else if (r.refined) {
+        if (!total) advice.textContent = tr('result.filteredEmpty');
+      } else if (!meta.total) {
         if (meta.closest) advice.append(tr('result.closest', { score: fmt(meta.closest.score) }));
         if (Number.isFinite(meta.minimum)) {
           if (meta.closest) advice.append(part('br', ''));
-          advice.append(tr('result.increase'), flowers(meta.minimum - r.ctx.limit), tr('result.enough'));
+          advice.append(tr('result.increase'), flowers(meta.minimum - r.ctx.limit), tr('result.enough', { target }));
         } else if (!meta.closest) advice.textContent = tr('result.unreachable');
+        if (!meta.external) advice.append(' ', tr('result.noExternal'));
       } else if (!total) advice.textContent = tr('result.noExternal');
     }
     function makeRow(raw, i) {
       const p = stale.has(r.mode) ? refreshRow(raw) : raw;
+      if (!p) return part('p', 'hint', tr('result.changed'));
       const key = r.mode + '-' + p.ids.join('-') + '-' + r.section;
       const item = part('details', 'group'),
         summary = part('summary', '', points(p.score));
@@ -1848,10 +1937,7 @@ function start(data, meta, catalogs) {
         const path = r.ctx.paths[p.index];
         summary.append(cardPoints(p), '　' + routeTitle(path), trait(path.target, ['person']));
       } else {
-        const tones = tr('result.colors');
-        summary.append(
-          '　' + p.colors.map((i) => tones[i]).join(tr('result.separator')) + tr('result.silver'),
-        );
+        summary.append('　' + silverLabel(p));
       }
       if (filter.weighted) summary.append(part('span', '', weightLabel(p.weight)));
       const borrower = part('span', 'borrower');
@@ -1891,7 +1977,8 @@ function start(data, meta, catalogs) {
     const fragment = document.createDocumentFragment();
     r.rows.forEach((row, i) => fragment.append(makeRow(row, r.start + i)));
     host.append(fragment);
-    if (!pure && !total && !meta.total && meta.closest) host.append(makeRow(meta.closest, 0));
+    if (!pure && !r.refined && !total && !meta.total && meta.closest)
+      host.append(makeRow(meta.closest, 0));
     host.scrollTop = r.scroll;
     const pageSize = pageSizes[r.mode];
     if (total) {
@@ -2028,7 +2115,7 @@ function start(data, meta, catalogs) {
     $('#gh-close').setAttribute('aria-label', tr('nav.close'));
     set('[data-pane="pure"] b', tr('mode.pure'));
     set('[data-pane="mixed"] b', tr('mode.mixed'));
-    set('[data-pane="pure"] small', tr('mode.pureTip'));
+    $('[data-pane="pure"]').title = tr('mode.pureTip');
     set('[data-pane="mixed"] small', tr('mode.mixedTip'));
     set('[data-view="calc"]', tr('nav.calc'));
     set('[data-view="pick"]', tr('nav.cards'));

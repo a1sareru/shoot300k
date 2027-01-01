@@ -159,17 +159,16 @@ test('gold costs skip a duplicate Lv.100 unlock and use the selected route', () 
 
 test('one route at a time, original Japanese option numbers, and guaranteed subsets', () => {
   const opts = { box: { 114: 100, 449: 75, 1475: 75, 1644: 75 } };
-  for (const [options, one, two] of [
-    [{}, 4, 28],
-    [{ people: ['Arthur'] }, 3, 24],
-    [{ maps: [1], people: ['Rutile'] }, 4, 32],
+  for (const [options, one, fresh] of [
+    [{}, 4, 8],
+    [{ people: ['Arthur'] }, 3, 7],
+    [{ maps: [1], people: ['Rutile'] }, 4, 8],
   ]) {
     const ctx = createContext({ ...opts, ...options });
     const p = mixed.plans(ctx, [114, 449, 1475, 1644, 1075]).find((p) => !p.fee);
     assert.equal(p.score, 329500);
     const route = mixed.routeEvaluator(ctx)(p);
-    assert.equal(route.singles, one);
-    assert.equal(route.pairs, two);
+    assert.deepEqual([route.min, route.any, route.wins, route.ways], [1, 2, one, fresh]);
     const tags = ctx.paths[route.index].tags;
     const details = mixed.externalDetails(ctx, { ...p, ...route });
     assert.equal(details.singles.length, one);
@@ -236,7 +235,15 @@ test('budget, shortage, alternative plans, maximum-level same-card loans and sco
   assert.ok(mixed.compareMixed('fees')(a, b) < 0);
   assert.ok(mixed.compareMixed('skill')(a, b) > 0);
   assert.equal(mixed.compareMixed('skill')(a, { ...a, score: 380000 }), 0);
-  assert.ok(mixed.compareMixed('fees', true)({ ...a, singles: 1, pairs: 7 }, { ...b, singles: 2, pairs: 6 }) > 0);
+  const easy = { ...b, any: 2, min: 2, wins: 10, ways: 10 };
+  const picky = { ...a, any: 3, min: 1, wins: 1, ways: 5 };
+  for (const sort of ['fees', 'skill']) {
+    const compare = mixed.compareMixed(sort, true);
+    assert.ok(compare(easy, picky) < 0);
+    assert.ok(compare(picky, { ...easy, any: 3, wins: 8 }) < 0);
+    assert.ok(compare({ ...picky, wins: 2, ways: 5 }, { ...picky, wins: 3, ways: 8 }) < 0);
+    assert.equal(compare({ ...easy, min: 1, wins: 2, ways: 6 }, { ...picky, any: 2, ways: 3 }), mixed.compareMixed(sort)(b, a));
+  }
 });
 
 test('map names and both fixed Rutile rewards survive import', () => {
@@ -358,7 +365,7 @@ test('trait caps use OR on the same fresh traits as the displayed thresholds', (
   assert.ok(mixed.routeEvaluator({ ...single, traitLimits: { min: 1, any: 2 } })(pair));
 });
 
-test('both help languages count seven pairs with 優雅 and three that need both traits', () => {
+test('the bilingual White example uses only the five new traits', () => {
   const ctx = createContext({
     box: { ...box([491, 914, 997]), 12: 100, 1297: 100 },
     maps: [2], people: ['White'], allowLoan: false, limit: 0,
@@ -366,7 +373,7 @@ test('both help languages count seven pairs with 優雅 and three that need both
   const [plan] = mixed.mixed(ctx).page(0, 1, 'external');
   const path = ctx.paths[plan.index];
   assert.equal(path.locationData.nameJa, 'グランヴェル城');
-  assert.deepEqual([plan.score, plan.count, plan.singles, plan.pairs], [325000, 8, 1, 10]);
+  assert.deepEqual([plan.score, path.tags.length, plan.wins, plan.ways], [325000, 8, 1, 5]);
   const { singles, pairs, fresh, any } = mixed.externalDetails(ctx, plan);
   assert.deepEqual([fresh.length, any], [5, 3]);
   assert.deepEqual(singles, ['優雅']);
@@ -377,8 +384,8 @@ test('both help languages count seven pairs with 優雅 and three that need both
   assert.equal(points(singles), 354500);
   assert.deepEqual(pairs.map(points), [353000, 353000, 353000]);
   for (const [lang, counts] of [
-    ['ja', ['全28通り', '10通り', '7通り', '3通り']],
-    ['zh', ['共有 28 组', '10 组', '7 组', '3 组']],
+    ['ja', ['5種類', 'どれでも3種類', '最少1種類', '3通り']],
+    ['zh', ['5 种', '任选 3 种', '最少 1 种', '3 组']],
   ]) {
     const text = require('../gold/lang/' + lang + '.json')['help.requirementsText'];
     for (const word of ['325,000', '354,500', '353,000', '{both}', ...counts,
@@ -511,6 +518,95 @@ test('trial totals agree with mixed scores for every upgrade subset and loan pos
     for (const plan of mixed.plans(ctx, ids, loan)) {
       const slots = planSlots(plan, ctx.box, ctx.loanLevel);
       assert.equal(calculate(slots).total, plan.score);
+    }
+  }
+});
+
+test('target teams outside 7+7 respect card floor, requested target, loan, levels and budget', async () => {
+  const ids = [6, 24, 379, 1593, 1412];
+  const cfg = { box: box(ids, 100), people: ['White'], allowLoan: false };
+  const run = opts => mixed.mixed(createContext({ ...cfg, ...opts }));
+  const ctx = createContext(cfg);
+  const [p] = mixed.mixed(ctx).page(0, 1, 'external');
+  assert.equal(p.score, 329500);
+  assert.deepEqual(mixed.externalDetails(ctx, p).singles, ['残酷', '誠実', '正義']);
+  assert.equal(run({ minScore: 329501 }).meta.matched, 0);
+  assert.equal(run({ minScore: 329500, target: 329500 }).meta.total, 1);
+  const higher = createContext({ ...cfg, target: 370000 });
+  const [q] = mixed.mixed(higher).page(0, 1, 'external');
+  assert.deepEqual(mixed.externalDetails(higher, q).singles, ['残酷', '誠実']);
+  const owned = box(ids.slice(0, 4), 100);
+  assert.equal(run({ box: owned, must: ids, allowLoan: true }).page(0, 1, 'external')[0].loan, 1412);
+  const low = { ...cfg.box, 6: 95 };
+  assert.equal(run({ box: low, limit: 0, minScore: 329500 }).meta.matched, 0);
+  assert.equal(run({ box: low, limit: 1, minScore: 329500 }).page(0, 1, 'external')[0].fee, 1);
+  assert.throws(() => run({ minScore: 299999 }), RangeError);
+});
+
+test('target search matches exhaustive five-card trials including three, four and five dual-gold teams', async () => {
+  const { makeScorer } = await import('../gold/js/trial.mjs');
+  const ids = [561, 966, 1591, 167, 1004, 12, 1526, 495, 490, 1589, 378, 399, 707, 794, 902, 6, 24, 379, 1593, 1412];
+  const ctx = createContext({ box: box(ids, 100), allowLoan: false, target: 300000 });
+  const calculate = makeScorer(data, new Map(ctx.cards.map(c => [c.id, c])));
+  const expected = [], key = team => team.slice().sort((a, b) => a - b).join(',');
+  function choose(start, team) {
+    if (team.length < 5) {
+      for (let i = start; i < ids.length; i++) choose(i + 1, team.concat(ids[i]));
+      return;
+    }
+    const { total } = calculate(team.map(id => ({ id, level: 100, missed: [] })));
+    if (total >= 300000) expected.push([key(team), total]);
+  }
+  choose(0, []);
+  const result = mixed.mixed(ctx);
+  assert.equal(result.meta.external, 0);
+  const actual = result.page(0, result.meta.total).map(p => [key(p.ids), p.score]);
+  assert.deepEqual(actual.sort(), expected.sort());
+  for (const total of [300500, 301000, 302000, 329500]) assert.ok(actual.some(row => row[1] === total));
+});
+
+test('unlimited training shows a winning example and result filters can be reset', () => {
+  const ctx = createContext({ box: box([167, 399, 707, 794, 902], 100), people: [], allowLoan: false });
+  const result = mixed.mixed(ctx);
+  const [p] = result.page(0, 1, 'external');
+  const { min, any, example } = mixed.externalDetails(ctx, p);
+  assert.deepEqual([min, any, example.length], [3, 4, 3]);
+  const mask = example.reduce((m, name) => m | ctx.bits[data.wiki.traitIds[name]], p.mask);
+  assert.ok(p.flat + rules.score(mask) >= ctx.target);
+  for (const [floor, needed, n] of [[300000, 1, 0], [300000, 3, 1], [320000, 0, 0], [300000, 0, 1]]) {
+    result.filter(floor, needed);
+    assert.equal(result.meta.external, n);
+    assert.equal(result.page(0, 1, 'external').length, n);
+  }
+});
+
+test('route selection matches exhaustive fresh subsets on all maps, with or without limits', () => {
+  const ids = [114, 449, 1475, 1644, 1075];
+  for (const traitLimits of [{ min: 0, any: 0 }, { min: 1, any: 3 }]) {
+    const ctx = createContext({ box: box(ids), maps: [], people: [], allowLoan: false, traitLimits });
+    const evaluate = mixed.routeEvaluator(ctx);
+    for (const p of mixed.plans(ctx, ids)) {
+      if (p.score >= ctx.target) continue;
+      const ranks = [];
+      for (const [index, path] of ctx.masks.entries()) {
+        const extra = path & ~p.mask;
+        const ways = [], wins = [];
+        let min = Infinity, any = 1;
+        for (let bits = extra; bits; bits = (bits - 1) & extra) {
+          const n = rules.count(bits);
+          ways[n] = (ways[n] || 0) + 1;
+          if (p.flat + rules.score(p.mask | bits) >= ctx.target) {
+            wins[n] = (wins[n] || 0) + 1;
+            min = Math.min(min, n);
+          } else any = Math.max(any, n + 1);
+        }
+        if (!Number.isFinite(min)) continue;
+        if ((traitLimits.min || traitLimits.any) && min > traitLimits.min && any > traitLimits.any) continue;
+        ranks.push({ index, min, any, wins: wins[min], ways: ways[min], potential: rules.score(path | p.mask) });
+      }
+      ranks.sort((a, b) => a.any - b.any || a.min - b.min ||
+        b.wins / b.ways - a.wins / a.ways || b.potential - a.potential);
+      assert.deepEqual(evaluate(p), ranks[0] || null);
     }
   }
 });

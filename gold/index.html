@@ -34,8 +34,8 @@
     <div class="gh-dashboard">
     <div class="gh-tasks">
     <div class="panes" role="group">
-      <button data-pane="pure"><b></b><small></small></button>
-      <button data-pane="mixed"><b></b><small></small></button>
+      <button data-pane="mixed"><small></small><b></b></button>
+      <button data-pane="pure"><b></b></button>
     </div>
     <div class="body">
       <div class="bar">
@@ -133,7 +133,11 @@
             <div class="level-glow" aria-hidden="true"></div>
           </div>
         </div>
-        <div class="adjust" id="pure-options">
+        <div class="adjust" id="target-options">
+          <label><span id="target-label"></span> <input type="number" min="30" step="any" inputmode="decimal" value="35" id="target-score"></label>
+          <label><span id="floor-label"></span> <input type="number" min="30" step="any" inputmode="decimal" value="30" id="card-floor"></label>
+        </div>
+        <div class="adjust" id="pure-options" hidden>
           <label><span id="threshold-label"></span> <input type="number" min="0" step="any" value="85" id="threshold"></label>
           <label class="cost"><input id="gh-pricing" type="checkbox"><span></span></label>
           <div class="seg" id="pure-sort">

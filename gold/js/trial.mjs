@@ -1,4 +1,4 @@
-import { score, sameSilver, silverBase, goldBase } from './rules.mjs';
+import { score, sameSilver, silverCounts, silverBase, goldBase } from './rules.mjs';
 import { levels } from './inventory.mjs';
 
 export function emptyTrial() {
@@ -100,11 +100,7 @@ export function makeScorer(data, byId) {
     let mask = 0;
     for (const id of gold.keys()) mask |= bits.get(id) || 0;
     const { same, cross } = score(mask, true);
-    const colors = [0, 0, 0, 0, 0];
-    for (const id of silver.keys()) {
-      const color = data.silver[id]?.[0];
-      if (color) colors[color - 1]++;
-    }
+    const colors = silverCounts(data, silver);
     const silverSame = colors.reduce((sum, n) => sum + sameSilver[n], 0);
     const baseGold = gold.size * goldBase, baseSilver = silver.size * silverBase;
     return { gold, silver, baseGold, baseSilver, same, cross, silverSame,

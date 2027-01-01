@@ -82,8 +82,8 @@ module.exports = async function stress(browser, origin, cards) {
   }
   // Use the native Chromium find implementation on offscreen titles.
   await page.setViewportSize({ width: 1240, height: 900 });
-  await page.fill('#stats input', '500');
-  await page.press('#stats input', 'Enter');
+  await page.fill('#stats input:not(#shown-floor)', '500');
+  await page.press('#stats input:not(#shown-floor)', 'Enter');
   await page.waitForSelector('.group[data-rank="500"]');
   await page.waitForSelector('.more-teams:enabled');
   await click('.more-teams');
@@ -97,8 +97,8 @@ module.exports = async function stress(browser, origin, cards) {
   }));
   assert.deepEqual(ranks, [500, 1, 600]);
   console.log('Native find matched desktop rows', ranks);
-  await page.fill('#stats input', '5000');
-  await page.press('#stats input', 'Enter');
+  await page.fill('#stats input:not(#shown-floor)', '5000');
+  await page.press('#stats input:not(#shown-floor)', 'Enter');
   await page.waitForSelector('#pages button.link:not([aria-label]):visible');
   await click('#pages button.link:not([aria-label])');
   await page.waitForSelector('.more-teams:enabled');
