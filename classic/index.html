@@ -369,6 +369,7 @@
           <button id="clear-selection" class="clear-btn" data-i18n="btn.clear"></button>
           <button id="toggle-sr" data-i18n="btn.select-all-sr"></button>
           <button id="filter-ssr" data-i18n="btn.only-show-ssr"></button>
+          <button id="copy-backup" data-i18n="inventory.copy"></button>
           <button id="copy-result" class="copy-btn" data-i18n="btn.copy"></button>
           <button type="button" class="open-guide open-dialog" aria-controls="picker-guide" aria-haspopup="dialog">
             <span aria-hidden="true">?</span> <span data-i18n="guide.open"></span>
@@ -381,6 +382,8 @@
           </div>
           <!-- Keep the original ID for older scripts and use a textarea so the list stays editable. -->
           <textarea id="selected-ids" data-label="ui.input" class="string-input-area" rows="2" data-i18n="input.placeholder"></textarea>
+          <div class="inventory-note" data-i18n="inventory.note"></div>
+          <div id="inventory-warning" role="status" hidden data-i18n="inventory.warning"></div>
           <p id="card-manager-error" class="error-text" style="display: none;"></p>
           <div class="picker-search">
             <label>
@@ -413,6 +416,9 @@
         </div>
         <textarea class="string-input-area" id="card-input" name="inventory" data-label="ui.input"
                   data-i18n="input.placeholder" rows="3" spellcheck="false"></textarea>
+        <div class="inventory-note"><span data-i18n="inventory.trial"></span>
+          <button type="button" id="restore-owned" data-i18n="inventory.restore" hidden></button>
+        </div>
         <div class="filter-panel">
           <strong id="general-title" data-i18n="ui.general"></strong>
           <div class="controls-row display-options" role="group" aria-labelledby="general-title">

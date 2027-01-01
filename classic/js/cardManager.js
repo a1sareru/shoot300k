@@ -1,4 +1,4 @@
-// The picker keeps display IDs only, in memory for this page visit.
+// Share committed cards with Gold. Typed input stays a draft until applied.
 (() => {
   const list = document.getElementById("card-list");
   const input = document.getElementById("selected-ids");
@@ -12,7 +12,22 @@
   const srIds = [];
   let selected = new Set();
   let ssrOnly = false;
-  let loading;
+  let loading, io, shared, splitBackup;
+  const warning = document.getElementById("inventory-warning");
+
+  function refresh() {
+    try {
+      const { order } = shared.read();
+      const dirty = input.value !== [...selected].join(",");
+      selected = new Set(order);
+      if (!dirty) input.value = order.join(",");
+      syncCards();
+      warning.hidden = true;
+      document.dispatchEvent(new Event("collectionchange"));
+    } catch {
+      warning.hidden = false;
+    }
+  }
 
   function translate(element, key) {
     element.dataset.i18n = key;
@@ -27,13 +42,15 @@
   }
 
   function readInput() {
-    if (!input.value.trim()) return new Set();
-    const ids = parseOwned(input.value);
-    if (!ids) {
+    if (!io) return;
+    try {
+      const pair = splitBackup(input.value);
+      const { next, order } = io.parse(pair ? pair.ids : input.value, pair?.levels, shared.levels());
+      return { ids: new Set(order), next };
+    } catch {
       feedback("calc.error.invalid-input");
       input.focus();
     }
-    return ids;
   }
 
   function allSR(ids) {
@@ -82,23 +99,34 @@
     updateButtons();
   }
 
-  function apply(ids) {
-    if (!ids) return;
-    selected = ids;
-    input.value = [...ids].sort((a, b) => b - a).join(",");
+  function apply(draft) {
+    if (!draft || !io) return;
+    const order = [...draft.ids].sort((a, b) => b - a);
+    selected = new Set(order);
+    input.value = order.join(",");
+    const { next } = io.parse(input.value, undefined, draft.next, undefined, shared.levels());
+    try {
+      shared.write(next, order);
+      warning.hidden = true;
+      document.dispatchEvent(new Event("collectionchange"));
+    } catch {
+      warning.hidden = false;
+    }
     feedback();
     syncCards();
   }
 
-  async function copySelection() {
-    const ids = readInput();
-    if (!ids) return;
-    if (!ids.size) return feedback("alert.no-selection");
-    apply(ids);
+  async function copySelection(event) {
+    const draft = readInput();
+    if (!draft) return;
+    if (!draft.ids.size) return feedback("alert.no-selection");
+    const pair = io.format(draft.next, [...draft.ids]);
+    const text = event.currentTarget.id === "copy-backup" ? pair.ids + "|" + (pair.levels || "-") : pair.ids;
     try {
-      await navigator.clipboard.writeText(input.value);
+      await navigator.clipboard.writeText(text);
       feedback("alert.copy-success");
     } catch {
+      input.value = text;
       input.focus();
       input.select();
       feedback("alert.copy-fail");
@@ -144,7 +172,20 @@
     translate(status, "ui.loading");
     list.replaceChildren(status);
     try {
-      render(await getCards());
+      const [index, mod] = await Promise.all([getCardIndex(), import("../public/inventory.mjs?v=dev")]);
+      const cards = [], other = [];
+      for (let id = 1; id <= index.cardCount; id++) {
+        if (index.cards[id]?.rarity === 4) cards.push({ id });
+        else other.push(id);
+      }
+      io = mod.inventory({ cards, other });
+      splitBackup = mod.splitBackup;
+      shared = mod.collection(io, localStorage);
+      render(index.cards);
+      refresh();
+      window.addEventListener("storage", event => {
+        if (event.key === mod.collectionKey) refresh();
+      });
       search.disabled = filterSSR.disabled = false;
     } catch {
       srIds.length = 0;
@@ -173,8 +214,11 @@
   input.addEventListener("input", () => feedback());
   search.addEventListener("input", filterCards);
   document.addEventListener("languagechange", updateButtons);
-  document.getElementById("clear-selection").addEventListener("click", () => apply(new Set()));
+  document.getElementById("clear-selection").addEventListener("click", () => {
+    if (!selected.size || confirm(getI18n("inventory.clear"))) apply({ ids: new Set(), next: {} });
+  });
   document.getElementById("apply-selection").addEventListener("click", () => apply(readInput()));
+  document.getElementById("copy-backup").addEventListener("click", copySelection);
   document.getElementById("copy-result").addEventListener("click", copySelection);
 
   filterSSR.addEventListener("click", () => {
@@ -184,24 +228,26 @@
   });
 
   toggleSR.addEventListener("click", () => {
-    const ids = readInput();
-    if (!ids) return;
+    const draft = readInput();
+    if (!draft) return;
+    const { ids } = draft;
     const remove = allSR(ids);
     for (const id of srIds) {
       if (remove) ids.delete(id);
       else ids.add(id);
     }
-    apply(ids);
+    apply(draft);
   });
 
   list.addEventListener("click", event => {
     const card = event.target.closest(".card");
     if (!card || event.target.closest("a")) return;
-    const ids = readInput();
-    if (!ids) return;
+    const draft = readInput();
+    if (!draft) return;
+    const { ids } = draft;
     const id = Number(card.dataset.id);
     if (!ids.delete(id)) ids.add(id);
-    apply(ids);
+    apply(draft);
   });
 
   list.addEventListener("error", event => {

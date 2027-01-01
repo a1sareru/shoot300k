@@ -63,6 +63,22 @@ module.exports = async function gold(browser, origin, width) {
     await find('#gh-result').waitFor();
     await find('#cancel').waitFor({ state: 'hidden' });
   }
+  async function copyBackup() {
+    // Capture the selection without changing the system clipboard.
+    await page.evaluate(() => {
+      document.execCommand = (command) => {
+        if (command !== 'copy') return false;
+        const field = document.activeElement;
+        window.copiedBackup = field.value.slice(field.selectionStart, field.selectionEnd);
+        return true;
+      };
+    });
+    await click('#gh-copy-all');
+    return page.evaluate(() => {
+      delete document.execCommand;
+      return window.copiedBackup;
+    });
+  }
   async function apply(ids, levels) {
     await find('#gh-out').fill(ids);
     if (levels !== undefined) await find('#gh-levels').fill(levels);
@@ -84,6 +100,8 @@ module.exports = async function gold(browser, origin, width) {
       ['cards', '[data-editor="batch"]'],
       ['teams', '#pure-options .cost > span'],
       ['start', '#gh-apply'],
+      ['start', '#gh-copy-all'],
+      ['start', '#gh-paste-all'],
       ['start', '[data-copy="gh-out"]'],
       ['start', '[data-copy="gh-levels"]'],
       ['cards', '#budget-label'],
@@ -187,7 +205,7 @@ module.exports = async function gold(browser, origin, width) {
   await click('#gh-close');
   assert.equal(await find('#gh-run').innerText(), '计算');
   assert.equal(await find('#gh-out').getAttribute('placeholder'), '粘贴持有卡号');
-  assert.match(await find('#cache-note').innerText(), /分别复制卡号和等级/);
+  assert.match(await find('#cache-note').innerText(), /一键复制/);
   await checkPhoneFont('#gh-out', '13px');
   await checkPhoneFont('#gh-levels', '13px');
   await checkPhoneFont('#threshold', '13px');
@@ -265,6 +283,33 @@ module.exports = async function gold(browser, origin, width) {
   await click('[data-locale=zh]');
   await apply('84，560,893,1071,4,84');
   assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4');
+  assert.equal(await copyBackup(), '84,560,893,1071,4|-');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      readText: async () => 'ID: 84,560\r\nLv: 80:84',
+    } });
+  });
+  await click('#gh-paste-all');
+  assert.equal(await find('#gh-out').inputValue(), '84,560');
+  assert.equal(await find('#gh-levels').inputValue(), '80:84');
+  await click('#gh-back');
+  assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4');
+  await page.evaluate(() => {
+    navigator.clipboard.readText = async () => { throw Error('denied'); };
+  });
+  await click('#gh-paste-all');
+  assert.match(await find('#gh-report').innerText(), /粘贴整份备份/);
+  await find('#gh-out').fill('84,560');
+  await find('#gh-levels').fill('80:84');
+  await page.evaluate(() => {
+    delete navigator.clipboard;
+    const data = new DataTransfer();
+    data.setData('text/plain', window.copiedBackup);
+    document.querySelector('#gh-levels').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }));
+  });
+  assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4');
+  assert.equal(await find('#gh-levels').inputValue(), '');
+  assert.match(await find('#gh-report').innerText(), /一致/);
   await run();
   assert.match(await find('#stats').innerText(), /21 队/);
   assert.match(await find('.group>summary').first().innerText(), /969,000/);
@@ -457,6 +502,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('[data-choose=people]').innerText(), mobile ? /育成角色\(0\)/ : /不限/);
   assert.ok(await find('#castle-info').isHidden());
   await apply('114,449,1475,1644,4', '100：114');
+  assert.equal(await copyBackup(), '114,449,1475,1644,4|100:114');
   await run();
   assert.match(await find('#gh-cases').innerText(), /352,500/);
   assert.doesNotMatch(await find('#gh-cases').textContent(), /\[object /);

@@ -128,3 +128,13 @@
         font-size: 0.75rem;
     }
 }
+
+.inventory-note, #inventory-warning {
+    max-width: 600px;
+    margin: 4px 0 8px;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    text-align: left;
+}
+.inventory-note a { color: var(--highlight-main); }
+#inventory-warning { color: var(--highlight-red, #c45139); }

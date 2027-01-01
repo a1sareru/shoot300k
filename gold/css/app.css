@@ -853,9 +853,19 @@
 #planner .panes button {
   padding: 4px 16px;
 }
+#planner .backup-actions {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+}
+#planner .backup-actions button {
+  color: var(--accent);
+  background: var(--tint);
+}
 #planner .entry-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
   gap: 10px;
 }
 #planner .output .bar {
@@ -1249,6 +1259,17 @@
     flex-basis: 100%;
     margin-left: 12px;
     font-size: 11px;
+  }
+}
+@container (width < 640px) {
+  #planner .entry-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #planner .backup-actions {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: flex-end;
+    margin-top: 4px;
   }
 }
 @container (width < 530px) {

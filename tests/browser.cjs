@@ -512,6 +512,54 @@ async function skillHelp(browser, mobile) {
     console.log((mobile ? "Mobile" : "Desktop") + ": help in all modes and all four languages passed");
 }
 
+async function sharedInventory(browser) {
+    const {page, tab, find, click, done} = await session(browser, false);
+    await page.evaluate(() => {
+        localStorage.setItem("cardInput", "84,4");
+        localStorage.setItem("shoot300k.gold.skipHelp", "1");
+    });
+    const opened = page.waitForEvent("popup");
+    await click(".gold-announcement");
+    const gold = await opened;
+    gold.setDefaultTimeout(6000);
+    const ids = gold.locator("#gh-out"), levels = gold.locator("#gh-levels");
+    await ids.waitFor();
+    assert.equal(await ids.inputValue(), "84,4");
+    await levels.fill("95:84");
+    await gold.locator("#gh-apply").click();
+    await tab("selectCards");
+    await find("#card-list .card").first().waitFor();
+    const picker = find("#selected-ids");
+    assert.equal(await picker.inputValue(), "84,4");
+    await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {value: {
+            writeText: async value => { window.backup = value; }
+        }});
+    });
+    await picker.fill("84,560");
+    await click("#copy-backup");
+    assert.equal(await page.evaluate(() => window.backup), "84,560|95:84");
+    assert.equal(await ids.inputValue(), "84,4");
+    for (const [value, expected] of [["560,4", ""], ["560,84,4", "95:84"], ["84,4|100:84", "100:84"]]) {
+        await picker.fill(value);
+        await click("#apply-selection");
+        await gold.waitForFunction(v => document.querySelector("#gh-levels").value === v, expected);
+        assert.equal(await ids.inputValue(), value.split("|")[0]);
+    }
+    await tab("calc");
+    await find("#card-input").fill("560");
+    await gold.reload();
+    await ids.waitFor();
+    assert.equal(await ids.inputValue(), "84,4");
+    assert.equal(await levels.inputValue(), "100:84");
+    await ids.fill("84,4,560");
+    await gold.locator("#gh-apply").click();
+    await page.waitForFunction(() => document.querySelector("#selected-ids").value === "84,4,560");
+    await gold.close();
+    await done();
+    console.log("Shared inventory and SSR level round trips passed");
+}
+
 async function desktop(browser) {
     const {page, find, count, click, tab, ready, language, width, done, pause} = await session(browser, false);
     assert.equal(await find("html").getAttribute("lang"), "ko");
@@ -580,7 +628,7 @@ async function desktop(browser) {
     }
     assert.equal(await find(".use-selection").count(), 0);
     const inventory = find("#card-input");
-    assert.equal(await inventory.inputValue(), "");
+    assert.equal(await inventory.inputValue(), selected);
     await inventory.fill(await picker.inputValue());
     const results = find("#calc .result-group");
     const blocked = find("#calc .prophecy-blocked");
@@ -784,8 +832,8 @@ async function desktop(browser) {
     await page.reload();
     await ready("kr");
     await toggle.waitFor();
-    assert.equal(await picker.inputValue(), "");
-    assert.equal(await find("#card-list .selected").count(), 0);
+    assert.equal(await picker.inputValue(), selected);
+    assert.equal(await find("#card-list .selected").count(), selected.split(",").length);
     await done();
     console.log("Desktop: picker, cache, four languages, skills, ranking, paging and prophecy passed");
 }
@@ -961,6 +1009,7 @@ async function mobile(browser) {
     let browser;
     try {
         browser = await chromium.launch({executablePath: process.env.TEST_BROWSER || undefined});
+        await sharedInventory(browser);
         for (const width of (process.env.GOLD_WIDTHS || "1240,390").split(",").map(Number)) {
             await require("./gold.browser.cjs")(browser, "http://127.0.0.1:" + server.address().port, width);
         }

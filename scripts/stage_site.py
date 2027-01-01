@@ -16,6 +16,7 @@ def ui_files(root):
         for folder, suffix in (("css", ".css"), ("js", ".js" if name == "classic" else ".mjs"), ("lang", ".json")):
             for path in sorted((source / folder).glob("*" + suffix)):
                 yield prefix / folder / path.name, path
+    yield Path("public/inventory.mjs"), root / "gold/js/inventory.mjs"
     yield Path("site.webmanifest"), root / "classic/site.webmanifest"
     for name in ("skills.json", "petal.png"):
         yield Path("gold") / name, root / "gold" / name

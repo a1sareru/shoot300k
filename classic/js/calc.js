@@ -134,9 +134,40 @@ function setupCalculator(tab) {
             }
         }
     }
+    const restore = find("#restore-owned");
+    const collectionKey = "shoot300k.collection.v1";
+    const draftKey = "shoot300k.trialFor";
+    let ownedIds = input.value;
+    function followCollection(force = false) {
+        const raw = localStorage.getItem(collectionKey);
+        if (!raw) return;
+        let ids;
+        try {
+            ids = JSON.parse(raw).ids;
+            if (typeof ids !== "string") return;
+        } catch {
+            return;
+        }
+        const last = localStorage.getItem(draftKey);
+        ownedIds = ids;
+        if (force || last !== ids) {
+            input.value = ids;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        restore.hidden = input.value === ids;
+    }
+    restore.onclick = () => followCollection(true);
+    document.addEventListener("collectionchange", () => followCollection());
+    window.addEventListener("storage", event => {
+        if (event.key === collectionKey) followCollection();
+    });
     input.oninput = () => {
         try {
+            if (!localStorage.getItem(collectionKey) && localStorage.getItem("shoot300k.initialCards") === null)
+                localStorage.setItem("shoot300k.initialCards", ownedIds);
+            localStorage.setItem(draftKey, ownedIds);
             localStorage.setItem("cardInput", input.value.trim());
+            restore.hidden = !localStorage.getItem(collectionKey) || input.value === ownedIds;
         } catch {
             // Keep the current calculation usable without persistence.
         }
@@ -360,11 +391,22 @@ function setupCalculator(tab) {
             for (const nav of tab.querySelectorAll(".pagination")) nav.hidden = true;
         }
     });
-    form.onsubmit = event => {
+    followCollection();
+    form.onsubmit = async event => {
         event.preventDefault();
         validation.hidden = true;
         find(".color-error").hidden = true;
-        const owned = parseOwned(input.value);
+        let text = input.value;
+        if (text.includes("|") || /^\s*ID:/i.test(text)) {
+            try {
+                const { splitBackup } = await import("../public/inventory.mjs?v=dev");
+                if (text !== input.value) return;
+                text = splitBackup(text)?.ids ?? text;
+            } catch {
+                return showError("calc.error.load-failure", input);
+            }
+        }
+        const owned = parseOwned(text);
         if (!owned) return showError("calc.error.invalid-input", input);
         const options = readOptions();
         if (options) {

@@ -354,3 +354,25 @@ test('planner dictionaries cover UI keys and supply only known interpolation par
   assert.throws(() => translate(zh, 'missing'));
   assert.throws(() => translate(ja, 'input.invalidId'));
 });
+
+test('merge old collections once, retain removed levels and respect explicit resets', async () => {
+  const { collection, storageKey, splitBackup } = await import('../gold/js/inventory.mjs');
+  const data = new Map([
+    [storageKey, JSON.stringify({ ids: '84,4', levels: '95:84' })],
+    ['cardInput', '4,560'],
+  ]);
+  const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+  const first = collection(io, storage);
+  assert.deepEqual(first.read().order, [84, 4, 560]);
+  const second = collection(io, storage);
+  assert.equal(second.read().next[84], 95);
+  first.write({}, []);
+  assert.throws(() => second.write({}, []), /changed/);
+  assert.deepEqual(second.read().order, []);
+  assert.equal(io.parse('84', undefined, second.levels()).next[84], 95);
+  const pair = splitBackup('84|-');
+  const reset = io.parse(pair.ids, pair.levels, second.levels());
+  second.write(reset.next, reset.order);
+  assert.equal(first.read().next[84], 75);
+  assert.equal(first.levels()[84], undefined);
+});
