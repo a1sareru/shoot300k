@@ -75,7 +75,8 @@ function start(data, meta, catalogs) {
     openedSources = new Set();
   const required = new Set();
   let mustAdjusted = false;
-  const pageSize = 20;
+  const pageSizes = { pure: 20, mixed: 20 };
+  const maxPageSize = 200;
   const budgets = {
     pure: { unlimited: true, value: '5' },
     mixed: { unlimited: true, value: '5' },
@@ -514,6 +515,7 @@ function start(data, meta, catalogs) {
       sort,
       goldOnly,
       filters,
+      pageSizes,
       loanLevel,
       allowLoan,
       ignoreFee: budgets.mixed.unlimited,
@@ -568,6 +570,8 @@ function start(data, meta, catalogs) {
       for (const key of ['fees', 'goldOnly']) state[key] = !!c[key];
       for (const m of ['pure', 'mixed']) {
         const f = c.filters[m];
+        const size = c.pageSizes?.[m];
+        if (Number.isInteger(size) && size >= 1 && size <= maxPageSize) pageSizes[m] = size;
         const restored = makeSkills();
         for (const rule of skillRules) {
           restored[rule] = new Set(f[rule]);
@@ -807,7 +811,7 @@ function start(data, meta, catalogs) {
       return;
     }
     choosing = '';
-    const r = { mode, ctx: createContext(data, opt), section: 'direct', start: 0, open: 0, scroll: 0 };
+    const r = { mode, ctx: createContext(data, opt), section: 'direct', start: 0, scroll: 0 };
     try {
       r.worker = new Worker(new URL('worker.mjs', import.meta.url), { type: 'module' });
     } catch {
@@ -850,12 +854,12 @@ function start(data, meta, catalogs) {
   function requestPage(r, start, section, extra = {}) {
     if (job && job !== r) discard(job.mode);
     job = r;
-    r.open = 0;
+    r.openRows = new Set([0]);
     r.scroll = 0;
     $('#status').textContent = tr('calc.busy');
     $('#gh-run').disabled = true;
     $('#cancel').hidden = false;
-    r.worker.postMessage({ mode: r.mode, start, size: pageSize, section, ...extra });
+    r.worker.postMessage({ mode: r.mode, start, size: pageSizes[r.mode], section, ...extra });
   }
 
   $('#gh-borrow').addEventListener('change', (e) => {
@@ -1707,13 +1711,17 @@ function start(data, meta, catalogs) {
         if (p.index != null) summary.append(part('span', 'coverage', coverage(p)));
       }
       if (filter.weighted) summary.append(part('span', '', weightLabel(p.weight)));
-      summary.append(
-        part(
-          'span',
-          'borrower',
-          p.loan ? tr('loan.prefix') + loanLevel + ' ' + caption(byId.get(p.loan)) : tr('result.owned'),
-        ),
-      );
+      const borrower = part('span', 'borrower');
+      if (p.loan) {
+        const card = byId.get(p.loan);
+        const icon = part('img', '');
+        icon.loading = 'lazy';
+        icon.src = card.image;
+        icon.alt = '';
+        icon.width = icon.height = 32;
+        borrower.append(icon, tr('loan.prefix') + loanLevel + ' ' + caption(card));
+      } else borrower.append(tr('result.owned'));
+      summary.append(borrower);
       if (!pure || state.fees) summary.append(part('strong', '', flowers(p.fee)));
       item.append(summary);
       function expand() {
@@ -1722,20 +1730,45 @@ function start(data, meta, catalogs) {
       }
       summary.onclick = (e) => {
         e.preventDefault();
-        const wasOpen = item.open;
-        for (const el of host.querySelectorAll('.group[open]')) el.open = false;
-        r.open = wasOpen ? -1 : i;
-        if (!wasOpen) {
+        if (item.open) {
+          item.open = false;
+          r.openRows.delete(i);
+        } else {
+          r.openRows.add(i);
           expand();
           summary.scrollIntoView({ block: 'nearest' });
         }
       };
       host.append(item);
-      if (r.open === i) expand();
+      if (r.openRows.has(i)) expand();
     }
     r.rows.forEach(addRow);
     if (!pure && !total && !meta.total && meta.closest) addRow(meta.closest, 0);
-    pages.hidden = total <= pageSize;
+    const pageSize = pageSizes[r.mode];
+    if (total) {
+      const label = part('label', 'jump', tr('page.size'));
+      const size = part('input', '');
+      size.type = 'number';
+      size.min = 1;
+      size.max = maxPageSize;
+      size.value = pageSize;
+      size.onchange = () => {
+        const value = size.valueAsNumber;
+        if (!Number.isInteger(value)) {
+          size.value = pageSize;
+          return;
+        }
+        const next = Math.max(1, Math.min(maxPageSize, value));
+        size.value = next;
+        if (next === pageSize) return;
+        pageSizes[r.mode] = next;
+        save();
+        page(0);
+      };
+      label.append(size, tr('page.unit'));
+      stats.append(label);
+    }
+    pages.hidden = !r.start && total <= pageSize;
     if (!pages.hidden) {
       const prev = action(tr('page.prev'), () => page(Math.max(0, r.start - pageSize)));
       const next = action(tr('page.next'), () => page(r.start + pageSize));

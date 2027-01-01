@@ -1965,7 +1965,14 @@ body {
 #planner #gh-cases .group:not([open]) > summary:hover {
   background: var(--tint);
 }
+#planner #gh-cases .group .borrower img {
+  flex: none;
+}
 #planner #gh-cases .group .borrower {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
   margin-left: 3px;
 }
 #planner #gh-cases .group .coverage {

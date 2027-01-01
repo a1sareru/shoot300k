@@ -319,6 +319,22 @@ module.exports = async function gold(browser, origin, width) {
   assert.ok(await find('.group[open] .option').count());
   assert.doesNotMatch(await find('.group[open] .option').first().innerText(), /^[①②③]/);
   await check('pure');
+  const size = find('#stats input');
+  assert.equal(await size.inputValue(), '20');
+  assert.equal(await find('.group').count(), 20);
+  const icon = find('.group[open] .borrower img');
+  assert.equal(await icon.getAttribute('src'), await find('.group[open] .roster:has(span.tap) img').first().getAttribute('src'));
+  await find('.group > summary').nth(1).click();
+  assert.equal(await find('.group[open]').count(), 2);
+  await find('.group > summary').first().click();
+  assert.equal(await find('.group[open]').count(), 1);
+  for (const [value, count] of [['201', 21], ['7', 7], ['20', 20]]) {
+    await size.fill(value);
+    await size.press('Enter');
+    await find('#cancel').waitFor({ state: 'hidden' });
+    assert.equal(await size.inputValue(), value === '201' ? '200' : value);
+    assert.equal(await find('.group').count(), count);
+  }
   await click('#gh-lang');
   await click('[data-locale=ja]');
   assert.match(await find('.group[open] > summary').innerText(), /フレンド枠 Lv\.100/);
@@ -557,8 +573,10 @@ module.exports = async function gold(browser, origin, width) {
   await check('external-ja');
   const example = find('.group > summary').filter({ hasText: '2種類で達成：18通り／全28通り' }).first();
   await example.click();
-  assert.equal(await find('.group[open] .external .more > .tagset').count(), 18);
-  assert.match(await find('.group[open] .external').innerText(), /7種類のうち、どの3種類を取っても35万（カードの特性と重複する1種類を除く）/);
+  assert.equal(await find('.group[open]').count(), 2);
+  const expanded = example.locator('..');
+  assert.equal(await expanded.locator('.external .more > .tagset').count(), 18);
+  assert.match(await expanded.locator('.external').innerText(), /7種類のうち、どの3種類を取っても35万（カードの特性と重複する1種類を除く）/);
   await check('pairs-ja');
   await apply('114,449,1475,1644,4', '100:114,449');
   await run();

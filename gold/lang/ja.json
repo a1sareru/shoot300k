@@ -186,6 +186,8 @@
   "page.next": "次へ",
   "page.nextLabel": "次のページへ",
   "page.prev": "前へ",
+  "page.size": "1ページに",
+  "page.unit": "組",
   "page.prevLabel": "前のページへ",
   "picker.all": "表示分を全選択",
   "picker.already": "選択したカードはすべてLv.{level}です。",
