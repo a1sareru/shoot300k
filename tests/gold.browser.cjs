@@ -546,7 +546,7 @@ module.exports = async function gold(browser, origin, width) {
     }
   }
   await checkTraitChoices(
-    '育成时再获得 1～2 种金特性即可达到 35 万分',
+    '育成金特性：最少 1 种，任选 2 种即可达到 35 万分',
     '任选 1 种即可达到 35 万分',
     '或从以下特性中任选 2 种',
   );
@@ -556,7 +556,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('#scope').innerText(), /金枠特性と銀枠特性/);
   assert.match(await find('.group[open]>summary').innerText(), /スコア329,500/);
   await checkTraitChoices(
-    '育成であと1～2種類の金枠特性を獲得すれば35万達成',
+    '育成で必要な金枠特性は最少1種類。どれでも2種類集めれば35万達成',
     '以下の特性をどれか1つ獲得すれば35万達成',
     'または、以下の特性をどれでも2種類獲得',
   );
@@ -564,12 +564,18 @@ module.exports = async function gold(browser, origin, width) {
   assert.doesNotMatch(await find('#gh-result').innerText(), /金特性|銀特性|育成時の|\d点|育成先|[①②③]/);
   assert.match(await find('#advice').innerText(), /^現在の条件では、カードだけでの最高スコアは329,500です。\s*あと/);
   await check('external-ja');
-  const example = find('.group > summary').filter({ hasText: '次の18通りのうち、どれか1組' }).first();
+  assert.equal(await find('#min-traits').inputValue(), '1');
+  assert.equal(await find('#any-traits').inputValue(), '2');
+  const example = find('.group > summary').filter({ hasText: '最少2種類。どれでも3種類' }).first();
+  assert.equal(await example.count(), 0);
+  await find('#any-traits').selectOption('3');
+  await run();
   await example.click();
   assert.equal(await find('.group[open]').count(), 2);
   const expanded = example.locator('..');
-  assert.equal(await expanded.locator('.external .more > .tagset').count(), 18);
-  assert.match(await expanded.locator('.external').innerText(), /以下の特性をどれでも3種類獲得すれば35万達成（カードの特性と重複する1種類を除く）/);
+  assert.equal(await expanded.locator('.external .more > .tagset').count(), 22);
+  assert.match(await expanded.locator('.external').innerText(), /以下の特性をどれでも3種類獲得すれば35万達成/);
+  assert.equal(await expanded.locator('.external > .token-row .token').count(), 8);
   await check('pairs-ja');
   await apply('114,449,1475,1644,4', '100:114,449');
   await run();

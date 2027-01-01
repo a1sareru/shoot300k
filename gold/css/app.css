@@ -1801,6 +1801,17 @@ body {
   padding-bottom: 5px;
   font-size: 12px;
 }
+#planner #trait-limits select {
+  font: inherit;
+  color: var(--accent);
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 4px;
+}
+#planner #trait-limits strong {
+  flex-basis: 100%;
+}
 #planner .adjust > button,
 #planner #directory button,
 #planner #cancel {

@@ -304,6 +304,44 @@ test('mixed skills require both enabled groups and ignore saved selections in pa
   assert.equal(matches([], []), 1);
 });
 
+test('trait caps use OR on the same fresh traits as the displayed thresholds', () => {
+  const ctx = createContext({
+    box: { ...box([491, 914, 997]), 12: 100, 1297: 100 },
+    maps: [2], people: ['White'], allowLoan: false, limit: 0,
+  });
+  const [plan] = mixed.mixed(ctx).page(0, 1, 'external');
+  const path = ctx.paths[plan.index];
+  const mask = ctx.masks[plan.index];
+  const single = { ...ctx, paths: [path], masks: [mask] };
+  const fresh = mask & ~plan.mask;
+  const seen = new Set();
+  for (let gap = 500; gap <= rules.score(mask | plan.mask) - rules.score(plan.mask); gap += 500) {
+    const p = { ...plan, index: 0, flat: rules.TARGET - gap - rules.score(plan.mask) };
+    let min = Infinity, any = 1;
+    for (let bits = fresh; bits; bits = (bits - 1) & fresh) {
+      if (p.flat + rules.score(p.mask | bits) >= rules.TARGET) min = Math.min(min, rules.count(bits));
+      else any = Math.max(any, rules.count(bits) + 1);
+    }
+    const details = mixed.externalDetails(single, p);
+    assert.deepEqual([details.min, details.any], [min, any]);
+    const key = min + '/' + any;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    for (let a = 0; a <= 5; a++) for (let b = 0; b <= 5; b++) {
+      const evaluate = mixed.routeEvaluator({ ...single, traitLimits: { min: a, any: b } });
+      assert.equal(!!evaluate(p), (!a && !b) || min <= a || any <= b, key + ' caps ' + a + '/' + b);
+    }
+  }
+  for (const key of ['1/3', '2/3', '3/3', '3/4']) assert.ok(seen.has(key), key);
+
+  // With a single existing gold trait, a second adds 1,000 and a third
+  // adds at least another 1,000. A duplicate must not spoil the guarantee.
+  const pair = { index: 0, mask: mask & -mask, flat: rules.TARGET - 2500 };
+  const details = mixed.externalDetails(single, pair);
+  assert.deepEqual([details.min, details.any], [2, 2]);
+  assert.ok(mixed.routeEvaluator({ ...single, traitLimits: { min: 1, any: 2 } })(pair));
+});
+
 test('both help languages count seven pairs with 優雅 and three that need both traits', () => {
   const ctx = createContext({
     box: { ...box([491, 914, 997]), 12: 100, 1297: 100 },

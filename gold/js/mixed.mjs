@@ -57,6 +57,31 @@ export function plans(ctx, ids, fixedLoan = undefined) {
   return results;
 }
 
+// Only new traits count. For one or two traits we can reuse the route
+// ranking counts, which include pairs of a winning single and a duplicate.
+function accepts(ctx, plan, path, singles, pairs) {
+  const limits = ctx.traitLimits;
+  if (!limits || (!limits.min && !limits.any)) return true;
+  if (limits.min && (singles || (limits.min >= 2 && pairs))) return true;
+  const remaining = path.mask & ~plan.mask;
+  const fresh = count(remaining);
+  const freshPairs = pairs - singles * (path.bits.length - fresh);
+  if (limits.any && singles === fresh) return true;
+  if (limits.any >= 2 && freshPairs === (fresh * (fresh - 1)) / 2) return true;
+  // Scores only increase with new traits. At each larger cap, test just
+  // that subset size and stop at the first win (min) or failure (any).
+  if (limits.min >= fresh || limits.any >= fresh) return true;
+  function hasSubset(size, winning) {
+    for (let bits = remaining; bits; bits = (bits - 1) & remaining) {
+      if (count(bits) !== size) continue;
+      if ((plan.flat + score(plan.mask | bits) >= TARGET) === winning) return true;
+    }
+    return false;
+  }
+  return (limits.min > 2 && hasSubset(limits.min, true)) ||
+    (limits.any > 2 && !hasSubset(limits.any, false));
+}
+
 export function routeEvaluator(ctx) {
   const cache = new Map();
   const distinct = [...new Map(ctx.masks.map((mask, i) => [mask, i]).reverse())]
@@ -100,6 +125,7 @@ export function routeEvaluator(ctx) {
         pairs > top.pairs ||
         (pairs === top.pairs && potential > top.potential)
       ) {
+        if (!accepts(ctx, plan, path, singles, pairs)) continue;
         top = { singles, pairs, potential, index: path.i, count: path.bits.length };
       }
     }
@@ -117,23 +143,24 @@ export function externalDetails(ctx, plan) {
   const label = (t) => ctx.data.goldTypes[t][1];
   const singles = [],
     pairs = [];
-  let any = 1;
+  let min = Infinity, any = 1;
   for (let k = 1; k < 1 << fresh.length; k++) {
     const size = count(k);
-    if (size > 2 && size < any) continue;
+    if (size > 2 && size >= min && size < any) continue;
     let m = mask;
     for (let j = 0; j < fresh.length; j++) if (k & (1 << j)) m |= ctx.bits[fresh[j]];
     if (flat + score(m) < TARGET) {
       any = Math.max(any, size + 1);
       continue;
     }
+    min = Math.min(min, size);
     if (size <= 2) {
       const tags = fresh.filter((_, i) => k & (1 << i));
       if (size === 1) singles.push(label(tags[0]));
       else if (tags.every((t) => flat + score(mask | ctx.bits[t]) < TARGET)) pairs.push(tags.map(label));
     }
   }
-  return { fresh: fresh.map(label), any, singles, pairs };
+  return { fresh: fresh.map(label), min, any, singles, pairs };
 }
 
 export function compareMixed(sort, external = false) {

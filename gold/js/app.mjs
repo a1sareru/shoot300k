@@ -4,6 +4,7 @@ import { levels as nums, inventory, storageKey, collection, collectionKey, split
 import {
   createContext,
   defaultActors,
+  routes,
   isGold,
   preset,
   TARGET,
@@ -178,6 +179,8 @@ function start(data, meta, catalogs) {
     map: wiki.maps.filter((m) => m.id <= 21).map((m) => m.id),
     people: Object.keys(wiki.characters),
   };
+  const traitLimits = { min: 1, any: 2 };
+  const maxTraits = Math.max(...routes(wiki, [], []).map((path) => path.tags.length));
   const people = { pure: new Set(defaultActors), mixed: new Set() };
   const castleSelected = () =>
     people.pure.size === defaultActors.length && defaultActors.every((n) => people.pure.has(n));
@@ -518,6 +521,7 @@ function start(data, meta, catalogs) {
       pageSizes,
       loanLevel,
       allowLoan,
+      traitLimits,
       ignoreFee: budgets.mixed.unlimited,
       pureIgnoreFee: budgets.pure.unlimited,
       pureBudget: budgets.pure.value,
@@ -595,6 +599,10 @@ function start(data, meta, catalogs) {
       for (const id of c.must) required.add(id);
       if (nums.includes(c.loanLevel)) loanLevel = c.loanLevel;
       allowLoan = c.allowLoan !== false;
+      for (const key of Object.keys(traitLimits)) {
+        const limit = c.traitLimits?.[key];
+        if (Number.isInteger(limit) && limit >= 0 && limit <= maxTraits) traitLimits[key] = limit;
+      }
       budgets.mixed.unlimited = c.ignoreFee !== false;
       budgets.pure.unlimited = c.pureIgnoreFee !== false;
       for (const [mode, value] of [['mixed', c.budget], ['pure', c.pureBudget]]) {
@@ -710,6 +718,23 @@ function start(data, meta, catalogs) {
     $('.gold').setAttribute('aria-label', $('h2').textContent);
     set('#old-site', tr('nav.legacy'));
     $('#pure-options').hidden = mixed;
+    $('#trait-limits').hidden = !mixed;
+    if (mixed) {
+      set('#trait-limits strong', tr('limits.title'));
+      set('#trait-limits .or', tr('limits.or'));
+      for (const key of Object.keys(traitLimits)) {
+        const select = $('#' + key + '-traits');
+        select.previousElementSibling.textContent = key === 'min' ? tr('limits.min') : tr('limits.any');
+        select.replaceChildren(new Option(tr('limits.off'), '0'));
+        for (let n = 1; n <= maxTraits; n++) select.add(new Option(tr('limits.cap', { n }), n));
+        select.value = traitLimits[key];
+        select.onchange = () => {
+          traitLimits[key] = Number(select.value);
+          discard('mixed');
+          render();
+        };
+      }
+    }
     $('#budget-options .seg').hidden = !mixed;
     const { unlimited: ignoreFee, value } = budgets[state.pane];
     if ($('#budget').value !== value) $('#budget').value = value;
@@ -774,6 +799,7 @@ function start(data, meta, catalogs) {
       fees: state.fees,
       loanLevel,
       allowLoan,
+      traitLimits: { ...traitLimits },
       filter: settings[state.pane],
       must: [...required],
       maps: [...choices.map],
@@ -1503,13 +1529,9 @@ function start(data, meta, catalogs) {
           .join('、') + ' → Lv.100'
       : tr('result.current');
   }
-  function coverage({ count, singles, pairs }) {
-    if (singles === count) return tr('coverage.anyOne');
-    if (pairs === (count * (count - 1)) / 2)
-      return singles ? tr('coverage.anyPairWithSingle') : tr('coverage.anyPair');
-    if (singles === 1) return tr('coverage.specific');
-    if (singles) return tr('coverage.singles', { singles });
-    return pairs ? tr('coverage.pairs', { pairs }) : tr('coverage.atLeastThree');
+  function coverage(ctx, plan) {
+    const { min, any } = externalDetails(ctx, plan);
+    return min === any ? tr('coverage.uniform', { any }) : tr('coverage.range', { min, any });
   }
   function externalBlock(ctx, p, key) {
     const box = part('div', 'external'),
@@ -1612,7 +1634,7 @@ function start(data, meta, catalogs) {
           const altLabel = part('summary', '', flowers(option.fee));
           altLabel.append(
             ' · ' + points(option.score) + ' · ' + upgradeText(option),
-            part('span', 'coverage', option.index != null ? coverage(option) : tr('result.direct')),
+            part('span', 'coverage', option.index != null ? coverage(r.ctx, option) : tr('result.direct')),
           );
           line.append(altLabel);
           if (option.index != null)
@@ -1714,7 +1736,7 @@ function start(data, meta, catalogs) {
       } else borrower.append(tr('result.owned'));
       summary.append(borrower);
       if (!pure || state.fees) summary.append(part('strong', '', flowers(p.fee)));
-      if (!pure && p.index != null) summary.append(part('span', 'coverage', coverage(p)));
+      if (!pure && p.index != null) summary.append(part('span', 'coverage', coverage(r.ctx, p)));
       item.append(summary);
       function expand() {
         if (item.childElementCount === 1) item.append(rowBody(r, p, key));

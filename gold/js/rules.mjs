@@ -114,6 +114,7 @@ export function createContext(data, opts = {}) {
     cards,
     byId,
     box,
+    traitLimits: opts.traitLimits,
     paths,
     masks,
     bits,
