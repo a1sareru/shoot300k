@@ -1056,6 +1056,10 @@ async function mobile(browser) {
     let browser;
     try {
         browser = await chromium.launch({executablePath: process.env.TEST_BROWSER || undefined});
+        if (process.env.GOLD_STRESS) {
+            await require("./gold.stress.cjs")(browser, "http://127.0.0.1:" + server.address().port, cards);
+            return;
+        }
         await sharedInventory(browser);
         for (const width of (process.env.GOLD_WIDTHS || "1240,390").split(",").map(Number)) {
             await require("./gold.browser.cjs")(browser, "http://127.0.0.1:" + server.address().port, width);

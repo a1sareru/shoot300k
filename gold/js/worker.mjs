@@ -16,8 +16,9 @@ self.onmessage = ({ data: request }) => {
       result = (mode === 'pure' ? golden : mixed)(createContext(data, options), progress);
     }
     const rows = result.page(start, size, section);
-    postMessage({ meta: result.meta, rows, start, section });
+    if (request.batch) postMessage({ batch: request.batch, rows, start });
+    else postMessage({ meta: result.meta, rows, start, section });
   } catch (e) {
-    postMessage({ error: e.message });
+    postMessage({ batch: request.batch, error: e.message });
   }
 };

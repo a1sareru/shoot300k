@@ -173,7 +173,7 @@ export function compareMixed(sort, external = false) {
 }
 
 export function mixed(ctx, progress = () => {}) {
-  const { box, cards, allowLoan, sort, limit, weight } = ctx;
+  const { box, cards, allowLoan, sort, limit, weight, must } = ctx;
   const owned = new Set(cards.filter((c) => owns(box, c.id)).map((c) => c.id));
   const rows = groups(build(cards, ctx.data.silver), owned, allowLoan ? 4 : 5);
   const evaluate = routeEvaluator(ctx);
@@ -188,6 +188,7 @@ export function mixed(ctx, progress = () => {}) {
     if (n % 64 === 0) progress(n, rows.length, direct.length);
     const { q, a, c } = rows[n];
     for (const id of a) {
+      if (must.length && !must.every((card) => card === id || q.includes(card))) continue;
       const ids = [...q, id],
         value = weight(ids);
       if (value === null) continue;

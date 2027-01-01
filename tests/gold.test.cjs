@@ -196,6 +196,22 @@ test('one route at a time, original Japanese option numbers, and guaranteed subs
   }
 });
 
+test('mixed requires every selected card in both sections, including the borrowed slot', () => {
+  const owned = { 114: 100, 449: 75, 1475: 75, 1644: 75 };
+  const must = [114, 449, 1475, 1644, 1075];
+  const search = (ids, allowLoan = true) => mixed.mixed(createContext({ box: owned, must: ids, allowLoan }));
+  const result = search(must);
+  assert.equal(result.meta.matched, 1);
+  for (const section of ['direct', 'external']) {
+    const rows = result.page(0, 10, section);
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].loan, 1075);
+    assert.deepEqual(new Set(rows[0].ids), new Set(must));
+  }
+  assert.equal(search([1075, 12]).meta.matched, 0);
+  assert.equal(search(must, false).meta.matched, 0);
+});
+
 test('budget, shortage, alternative plans, maximum-level same-card loans and score-independent sorting', () => {
   const cfg = { box: { 114: 100, 449: 75, 1475: 75, 1644: 75 } };
   const r = mixed.mixed(createContext(cfg)),

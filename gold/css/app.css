@@ -1711,9 +1711,6 @@
   }
 }
 @container (width < 690px) {
-  #planner #gh-cases {
-    max-height: none;
-  }
   #planner #gh-skills .bar button {
     padding-inline: 4px;
   }
@@ -2049,6 +2046,15 @@ body {
   display: inline-flex;
   margin: 3px 8px;
 }
+#planner .more-teams:not([hidden]) {
+  display: block;
+  margin: 6px auto;
+  padding: 6px 18px;
+  color: var(--accent);
+  background: var(--tint);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
 #planner #pages {
   margin-top: 6px;
 }
@@ -2063,7 +2069,8 @@ body {
     grid-row: auto;
   }
   #planner #gh-cases {
-    max-height: none;
+    max-height: 72svh;
+    overscroll-behavior: auto;
   }
   #planner #storage {
     gap: 1px;

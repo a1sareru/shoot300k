@@ -62,6 +62,10 @@ module.exports = async function gold(browser, origin, width) {
     await click('#gh-run');
     await find('#gh-result').waitFor();
     await find('#cancel').waitFor({ state: 'hidden' });
+    if (mobile && await find('.group').count()) {
+      assert.equal(await find('.group .team-detail').count(), 0);
+      await click('.group > summary');
+    }
   }
   async function copyBackup() {
     // Capture the selection without changing the system clipboard.
@@ -295,8 +299,6 @@ module.exports = async function gold(browser, origin, width) {
   assert.ok(await find('.group[open] .option').count());
   assert.doesNotMatch(await find('.group[open] .option').first().innerText(), /^[①②③]/);
   await check('pure');
-  const size = find('#stats input');
-  assert.equal(await size.inputValue(), '20');
   assert.equal(await find('.group').count(), 20);
   const icon = find('.group[open] .borrower img');
   assert.equal(await icon.getAttribute('src'), await find('.group[open] .roster:has(span.tap) img').first().getAttribute('src'));
@@ -304,13 +306,13 @@ module.exports = async function gold(browser, origin, width) {
   assert.equal(await find('.group[open]').count(), 2);
   await find('.group > summary').first().click();
   assert.equal(await find('.group[open]').count(), 1);
-  for (const [value, count] of [['201', 21], ['7', 7], ['20', 20]]) {
-    await size.fill(value);
-    await size.press('Enter');
-    await find('#cancel').waitFor({ state: 'hidden' });
-    assert.equal(await size.inputValue(), value === '201' ? '200' : value);
-    assert.equal(await find('.group').count(), count);
-  }
+  await find('.group > summary').first().click();
+  await find('.group > summary').nth(1).click();
+  assert.equal(await find('.more-teams').innerText(), '再加载 1 队');
+  await click('.more-teams');
+  await find('.group[data-rank="21"]').waitFor();
+  await find('.more-teams').waitFor({ state: 'hidden' });
+  await find('#gh-cases').evaluate(el => el.scrollTop = 0);
   await click('#gh-lang');
   await click('[data-locale=ja]');
   assert.match(await find('.group[open] > summary').innerText(), /フレンド枠 Lv\.100/);
@@ -496,8 +498,24 @@ module.exports = async function gold(browser, origin, width) {
   await apply('114,449,1475,1644,4', '100：114');
   assert.equal(await find('.level-glow span').textContent(), '100:114');
   assert.equal(await copyBackup(), '114,449,1475,1644,4|100:114');
+  await click('[data-choose=must]');
+  await find('#must-search').fill('1075');
+  await click('[data-must="1075"]');
+  await page.reload();
+  await find('#gh-run').waitFor();
+  const savedCards = await page.evaluate(() => JSON.parse(localStorage.getItem('shoot300k.gold.v1')));
+  assert.deepEqual(savedCards.mixedMust, [1075]);
+  assert.deepEqual(savedCards.must, [12]);
+  await click('[data-choose=must]');
+  assert.ok(await find('[data-must="1075"]').isChecked());
+  await click('[data-choose=must]');
   await run();
   assert.match(await find('#gh-cases').innerText(), /352,500/);
+  assert.equal(await find('.group[open] .borrower img').first().getAttribute('src'), '../public/images/card_icons/Card_icon_1075.png');
+  await click('[data-choose=must]');
+  await click('#must-clear');
+  await click('[data-choose=must]');
+  await run();
   assert.doesNotMatch(await find('#gh-cases').textContent(), /\[object /);
   assert.equal(await find('.group[open] .skill').count(), 10);
   assert.ok(await find('.group[open] .source-star').first().isVisible());
@@ -581,6 +599,7 @@ module.exports = async function gold(browser, origin, width) {
   await run();
   await click('#stats .seg button:last-child');
   await find('#cancel').waitFor({ state: 'hidden' });
+  if (mobile) await click('.group > summary');
   assert.match(await find('.group[open]>summary').innerText(), /スコア341,000/);
   assert.equal(await find('.group[open] .coverage').innerText(), '育成で金枠特性をどれでもあと1種類獲得すれば35万達成');
   assert.equal(await find('.group[open] .external > .token-row').count(), 1);
@@ -624,7 +643,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.ok(await skill('all', '休息-1').isChecked());
   await rule('some').uncheck();
   await click('[data-fold-skills=all]');
-  assert.ok(await find('[data-choose=must]').isHidden());
+  assert.ok(await find('[data-choose=must]').isVisible());
   await click('#skill-help');
   assert.ok(await find('#guide-panel-skills').isVisible());
   assert.equal(await find('.skill-definition').count(), 16);

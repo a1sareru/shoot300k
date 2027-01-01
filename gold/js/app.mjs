@@ -74,10 +74,10 @@ function start(data, meta, catalogs) {
     computed = new Set(),
     stale = new Set(),
     openedSources = new Set();
-  const required = new Set();
-  let mustAdjusted = false;
+  const required = { pure: new Set(), mixed: new Set() };
+  const mustAdjusted = { pure: false, mixed: false };
+  const batchSize = 20;
   const pageSizes = { pure: 20, mixed: 20 };
-  const maxPageSize = 200;
   const budgets = {
     pure: { unlimited: true, value: '5' },
     mixed: { unlimited: true, value: '5' },
@@ -230,6 +230,10 @@ function start(data, meta, catalogs) {
   function discard(mode) {
     if (job?.mode === mode) cancel();
     results[mode]?.worker.terminate();
+    if (results[mode] && mode === state.pane) {
+      $('#gh-cases').replaceChildren();
+      $('#gh-result .more-teams')?.remove();
+    }
     delete results[mode];
     computed.delete(mode);
     stale.delete(mode);
@@ -531,7 +535,8 @@ function start(data, meta, catalogs) {
       people: [...people.pure],
       mixedPeople: [...people.mixed],
       castlePreset: castleSelected(),
-      must: [...required],
+      must: [...required.pure],
+      mixedMust: [...required.mixed],
       numbers: options.showNumber,
     });
   }
@@ -575,7 +580,7 @@ function start(data, meta, catalogs) {
       for (const m of ['pure', 'mixed']) {
         const f = c.filters[m];
         const size = c.pageSizes?.[m];
-        if (Number.isInteger(size) && size >= 1 && size <= maxPageSize) pageSizes[m] = size;
+        if (Number.isSafeInteger(size) && size > 0) pageSizes[m] = size;
         const restored = makeSkills();
         for (const rule of skillRules) {
           restored[rule] = new Set(f[rule]);
@@ -596,7 +601,10 @@ function start(data, meta, catalogs) {
       people.pure = new Set(c.castlePreset ? defaultActors : c.people);
       const mixedPeople = Array.isArray(c.mixedPeople) ? c.mixedPeople : previousDefault ? [] : c.people;
       people.mixed = new Set(mixedPeople.filter((n) => available.people.includes(n)));
-      for (const id of c.must) required.add(id);
+      for (const id of c.must) required.pure.add(id);
+      if (Array.isArray(c.mixedMust)) {
+        for (const id of c.mixedMust) if (byId.has(id)) required.mixed.add(id);
+      }
       if (nums.includes(c.loanLevel)) loanLevel = c.loanLevel;
       allowLoan = c.allowLoan !== false;
       for (const key of Object.keys(traitLimits)) {
@@ -648,13 +656,15 @@ function start(data, meta, catalogs) {
   }
   // Inventory edits and older caches can also make a previous selection invalid.
   function reconcileRequired() {
-    let canBorrow = allowLoan;
-    for (const id of required) {
-      if (owns(id)) continue;
-      if (canBorrow) canBorrow = false;
-      else {
-        required.delete(id);
-        mustAdjusted = true;
+    for (const mode of ['pure', 'mixed']) {
+      let canBorrow = allowLoan;
+      for (const id of required[mode]) {
+        if (owns(id)) continue;
+        if (canBorrow) canBorrow = false;
+        else {
+          required[mode].delete(id);
+          mustAdjusted[mode] = true;
+        }
       }
     }
   }
@@ -664,6 +674,7 @@ function start(data, meta, catalogs) {
     return '';
   }
   function paintMust() {
+    const selectedCards = required[state.pane];
     const host = $('#must-items'),
       unowned = $('#must-unowned'),
       note = $('#must-note'),
@@ -674,7 +685,7 @@ function start(data, meta, catalogs) {
     host.replaceChildren();
     unowned.hidden = true;
     for (const c of cards) {
-      if (!c.gold || (!allowLoan && !owns(c.id)) || !matches(c, term)) continue;
+      if ((state.pane === 'pure' && !c.gold) || (!allowLoan && !owns(c.id)) || !matches(c, term)) continue;
       const label = part('label', ''),
         cb = part('input', ''),
         pic = part('img', '');
@@ -682,20 +693,20 @@ function start(data, meta, catalogs) {
       pic.src = c.image;
       pic.alt = '';
       cb.type = 'checkbox';
-      cb.checked = required.has(c.id);
+      cb.checked = selectedCards.has(c.id);
       cb.dataset.must = c.id;
       cb.addEventListener('change', () => {
-        const error = cb.checked && mustError([...required, c.id]);
+        const error = cb.checked && mustError([...selectedCards, c.id]);
         if (error) {
           cb.checked = false;
           note.textContent = error;
           note.classList.add('warning');
           return;
         }
-        mustAdjusted = false;
-        if (cb.checked) required.add(c.id);
-        else required.delete(c.id);
-        discard('pure');
+        mustAdjusted[state.pane] = false;
+        if (cb.checked) selectedCards.add(c.id);
+        else selectedCards.delete(c.id);
+        discard(state.pane);
         render();
         host.querySelector('[data-must="' + c.id + '"]')?.focus({ preventScroll: true });
       });
@@ -754,14 +765,13 @@ function start(data, meta, catalogs) {
     $('#pure-sort').hidden = !state.fees;
     const must = $('[data-choose=must]'),
       open = choosing === 'must';
-    must.hidden = mixed;
     must.setAttribute('aria-expanded', String(open));
     conditionLabel(
       must,
-      required.size ? tr('must.count', { count: required.size }) : tr('must.label'),
-      tr('must.labelShort') + (required.size ? ' ' + required.size : ''),
+      required[state.pane].size ? tr('must.count', { count: required[state.pane].size }) : tr('must.label'),
+      tr('must.labelShort') + (required[state.pane].size ? ' ' + required[state.pane].size : ''),
     );
-    set('#must-update', mustAdjusted ? tr('must.adjusted') : '');
+    set('#must-update', mustAdjusted[state.pane] ? tr('must.adjusted') : '');
     set('#must-unowned span', tr('picker.unowned'));
     $('#gh-must').hidden = !open;
     set('#must-clear', tr('must.clear'));
@@ -801,7 +811,7 @@ function start(data, meta, catalogs) {
       allowLoan,
       traitLimits: { ...traitLimits },
       filter: settings[state.pane],
-      must: [...required],
+      must: [...required[state.pane]],
       maps: [...choices.map],
       people: [...choices.people],
     };
@@ -821,12 +831,12 @@ function start(data, meta, catalogs) {
         : tr('calc.shortageMixed', { shortage });
       return;
     }
-    const error = pure && mustError(opt.must);
+    const error = mustError(opt.must);
     if (error) {
       status.textContent = error;
       return;
     }
-    mustAdjusted = false;
+    mustAdjusted[state.pane] = false;
     $('#must-update').textContent = '';
     if (pure && !(opt.threshold >= 0 && Number.isSafeInteger(opt.threshold))) {
       status.textContent = tr('calc.invalidMinimum');
@@ -847,6 +857,18 @@ function start(data, meta, catalogs) {
     r.evaluate = routeEvaluator(r.ctx);
     r.worker.onerror = (e) => failed(r, e.message);
     r.worker.onmessage = ({ data: message }) => {
+      if (message.batch) {
+        if (message.batch !== r.pendingBatch) return;
+        r.pendingBatch = null;
+        if (results[mode] !== r) return;
+        if (state.pane !== mode || $('#gh-result').hidden) {
+          r.target = r.start + r.rows.length;
+          return;
+        }
+        if (message.error) failed(r, message.error);
+        else r.extend(message);
+        return;
+      }
       if (job !== r) return;
       if (message.error) {
         failed(r, message.error);
@@ -880,17 +902,19 @@ function start(data, meta, catalogs) {
   function requestPage(r, start, section, extra = {}) {
     if (job && job !== r) discard(job.mode);
     job = r;
-    r.openRows = new Set([0]);
+    r.pendingBatch = null;
+    r.target = start + pageSizes[r.mode];
+    r.openRows = new Set(root.clientWidth < 690 ? [] : [start]);
     r.scroll = 0;
     $('#status').textContent = tr('calc.busy');
     $('#gh-run').disabled = true;
     $('#cancel').hidden = false;
-    r.worker.postMessage({ mode: r.mode, start, size: pageSizes[r.mode], section, ...extra });
+    r.worker.postMessage({ mode: r.mode, start, size: Math.min(batchSize, pageSizes[r.mode]), section, ...extra });
   }
 
   $('#gh-borrow').addEventListener('change', (e) => {
     allowLoan = e.target.checked;
-    mustAdjusted = false;
+    mustAdjusted[state.pane] = false;
     clearResults();
     render();
   });
@@ -1348,7 +1372,7 @@ function start(data, meta, catalogs) {
     externalHelp.append(scoreNote);
     section('teams', tr('help.teams'), [
       [tr('mode.pure'), guideList(tr('help.pureCards'), tr('help.pureScore'), tr('help.pureCost'), tr('help.pureMust'))],
-      [tr('mode.mixed'), guideList(part('span', 'guide-lines', tr('help.mixedCards')), tr('help.mixedDirect'), externalHelp)],
+      [tr('mode.mixed'), guideList(part('span', 'guide-lines', tr('help.mixedCards')), tr('help.mixedMust'), tr('help.mixedDirect'), externalHelp)],
       [tr('help.requirements'), requirementExample()],
       [tr('help.sources'), traitExamples()],
     ]);
@@ -1657,6 +1681,7 @@ function start(data, meta, catalogs) {
       pages = $('#pages'),
       host = $('#gh-cases'),
       advice = $('#advice');
+    $('#gh-result .more-teams')?.remove();
     for (const el of [stats, directory, pages, host, advice]) el.replaceChildren();
     const total = r.section === 'external' ? meta.external : meta.total;
     const page = (start, section = r.section) => requestPage(r, start, section);
@@ -1700,7 +1725,7 @@ function start(data, meta, catalogs) {
         tabs.append(button);
       }
       stats.append(tabs, part('span', 'hint', tr('result.target') + fmt(meta.matched) + tr('calc.teamUnit')));
-      if (!meta.matched) advice.textContent = tr('result.noTeams');
+      if (!meta.matched) advice.textContent = r.ctx.must.length ? tr('result.noRequired') : tr('result.noTeams');
       else if (!meta.total) {
         if (meta.closest) advice.append(tr('result.closest', { score: fmt(meta.closest.score) }));
         if (Number.isFinite(meta.minimum)) {
@@ -1709,7 +1734,7 @@ function start(data, meta, catalogs) {
         } else if (!meta.closest) advice.textContent = tr('result.unreachable');
       } else if (!total) advice.textContent = tr('result.noExternal');
     }
-    function addRow(raw, i) {
+    function makeRow(raw, i) {
       const p = stale.has(r.mode) ? refreshRow(raw) : raw;
       const key = r.mode + '-' + p.ids.join('-') + '-' + r.section;
       const item = part('details', 'group'),
@@ -1737,6 +1762,7 @@ function start(data, meta, catalogs) {
       summary.append(borrower);
       if (!pure || state.fees) summary.append(part('strong', '', flowers(p.fee)));
       if (!pure && p.index != null) summary.append(part('span', 'coverage', coverage(r.ctx, p)));
+      item.dataset.rank = i + 1;
       item.append(summary);
       function expand() {
         if (item.childElementCount === 1) item.append(rowBody(r, p, key));
@@ -1746,6 +1772,7 @@ function start(data, meta, catalogs) {
         e.preventDefault();
         if (item.open) {
           item.open = false;
+          if (root.clientWidth < 690) item.lastElementChild.remove();
           r.openRows.delete(i);
         } else {
           r.openRows.add(i);
@@ -1753,26 +1780,28 @@ function start(data, meta, catalogs) {
           summary.scrollIntoView({ block: 'nearest' });
         }
       };
-      host.append(item);
       if (r.openRows.has(i)) expand();
+      return item;
     }
-    r.rows.forEach(addRow);
-    if (!pure && !total && !meta.total && meta.closest) addRow(meta.closest, 0);
+    const fragment = document.createDocumentFragment();
+    r.rows.forEach((row, i) => fragment.append(makeRow(row, r.start + i)));
+    host.append(fragment);
+    if (!pure && !total && !meta.total && meta.closest) host.append(makeRow(meta.closest, 0));
+    host.scrollTop = r.scroll;
     const pageSize = pageSizes[r.mode];
     if (total) {
       const label = part('label', 'jump', tr('page.size'));
       const size = part('input', '');
       size.type = 'number';
       size.min = 1;
-      size.max = maxPageSize;
       size.value = pageSize;
       size.onchange = () => {
         const value = size.valueAsNumber;
-        if (!Number.isInteger(value)) {
+        if (!Number.isSafeInteger(value)) {
           size.value = pageSize;
           return;
         }
-        const next = Math.max(1, Math.min(maxPageSize, value));
+        const next = Math.max(1, value);
         size.value = next;
         if (next === pageSize) return;
         pageSizes[r.mode] = next;
@@ -1782,33 +1811,69 @@ function start(data, meta, catalogs) {
       label.append(size, tr('page.unit'));
       stats.append(label);
     }
-    pages.hidden = !r.start && total <= pageSize;
-    if (!pages.hidden) {
-      const prev = action(tr('page.prev'), () => page(Math.max(0, r.start - pageSize)));
-      const next = action(tr('page.next'), () => page(r.start + pageSize));
-      prev.setAttribute('aria-label', tr('page.prevLabel'));
-      next.setAttribute('aria-label', tr('page.nextLabel'));
-      prev.disabled = !r.start;
-      next.disabled = r.start + pageSize >= total;
-      const label = part('label', 'jump', tr('page.before')),
-        input = part('input', '');
-      input.type = 'number';
-      input.min = 1;
-      input.max = total;
-      input.value = r.start + 1;
-      input.onchange = () => {
-        if (input.checkValidity() && input.valueAsNumber) page(input.valueAsNumber - 1);
-      };
-      label.append(input, tr('page.after'));
-      pages.append(
-        prev,
-        label,
-        part('span', 'hint', r.start + 1 + '–' + (r.start + r.rows.length) + ' / ' + fmt(total)),
-        next,
-      );
+    pages.hidden = total <= pageSize && !r.start && r.rows.length >= total;
+    if (pages.hidden) {
+      r.extend = null;
+      return;
     }
-    host.scrollTop = r.scroll;
+    const end = () => r.start + r.rows.length;
+    const prev = action(tr('page.prev'), () => page(Math.max(0, r.start - pageSize)));
+    const next = action(tr('page.next'), () => page(end()));
+    prev.setAttribute('aria-label', tr('page.prevLabel'));
+    next.setAttribute('aria-label', tr('page.nextLabel'));
+    const label = part('label', 'jump', tr('page.before')),
+      input = part('input', ''),
+      range = part('span', 'hint'),
+      more = action('', () => {
+        if (r.pendingBatch || job === r) return;
+        r.target = end() + 100;
+        loadMore();
+      }, 'more-teams');
+    input.type = 'number';
+    input.min = 1;
+    input.max = total;
+    input.onchange = () => {
+      if (input.checkValidity() && input.valueAsNumber) page(input.valueAsNumber - 1);
+    };
+    label.append(input, tr('page.after'));
+    pages.append(prev, label, range, next);
+    const stop = action(tr('page.stop'), () => {
+      r.target = end();
+      r.pendingBatch = null;
+      updateRange();
+    });
+    pages.insertBefore(stop, next);
+    pages.before(more);
+    function updateRange() {
+      prev.disabled = !r.start;
+      next.disabled = more.hidden = end() >= total;
+      more.disabled = !!r.pendingBatch;
+      stop.hidden = !r.pendingBatch;
+      pages.hidden = !r.start && end() >= total && pageSize >= total;
+      more.textContent = r.pendingBatch ? tr('page.loading') : tr('page.more', { count: Math.min(100, total - end()) });
+      if (document.activeElement !== input) input.value = r.start + 1;
+      range.textContent = r.start + 1 + '–' + end() + ' / ' + fmt(total);
+    }
+    // Leave earlier titles in the DOM for native find. Only request a small
+    // slice per frame, even when the requested page is very large.
+    function loadMore() {
+      const size = Math.min(batchSize, Math.min(total, r.target) - end());
+      if (size > 0 && !r.pendingBatch && job !== r) {
+        r.pendingBatch = ++batchId;
+        r.worker.postMessage({ batch: r.pendingBatch, section: r.section, start: end(), size });
+      }
+      updateRange();
+    }
+    r.extend = ({ rows, start }) => {
+      host.append(...rows.map((row, i) => makeRow(row, start + i)));
+      r.rows.push(...rows);
+      requestAnimationFrame(() => {
+        if (more.isConnected && !$('#gh-result').hidden && results[state.pane] === r) loadMore();
+      });
+    };
+    loadMore();
   }
+  let batchId = 0;
   $('#gh-cases').onscroll = (e) => {
     const r = results[state.pane];
     if (r && !$('#gh-result').hidden) r.scroll = e.target.scrollTop;
@@ -2160,6 +2225,7 @@ function start(data, meta, catalogs) {
       resetLevels();
       state.pane = d.pane;
       if (choosing === 'must') choosing = '';
+      $('#must-search').value = '';
       if (settings[state.pane].weighted) choosing = 'scoring';
       selected.clear();
       message = null;
@@ -2188,9 +2254,9 @@ function start(data, meta, catalogs) {
       return;
     }
     if (b.id === 'must-clear') {
-      mustAdjusted = false;
-      required.clear();
-      discard('pure');
+      mustAdjusted[state.pane] = false;
+      required[state.pane].clear();
+      discard(state.pane);
     }
     if (b.id === 'cancel' && job) discard(job.mode);
     if (b.id === 'gh-review') {
