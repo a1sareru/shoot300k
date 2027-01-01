@@ -855,18 +855,8 @@
 }
 #planner .backup-actions {
   display: flex;
-  flex-direction: column;
-  justify-content: center;
   gap: 4px;
-}
-#planner .backup-actions button {
-  color: var(--accent);
-  background: var(--tint);
-}
-#planner .entry-row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
-  gap: 10px;
+  margin-inline-start: auto;
 }
 #planner .output .bar {
   margin-top: 2px;
@@ -1210,9 +1200,6 @@
   #planner .unit .pic b {
     right: -1px;
   }
-  #planner .entry-row {
-    gap: 5px;
-  }
   #planner .ep {
     padding-inline: 3px;
     gap: 2px 4px;
@@ -1261,24 +1248,9 @@
     font-size: 11px;
   }
 }
-@container (width < 640px) {
-  #planner .entry-row {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  #planner .backup-actions {
-    grid-column: 1 / -1;
-    flex-direction: row;
-    justify-content: flex-end;
-    margin-top: 4px;
-  }
-}
 @container (width < 530px) {
   #planner .tiles {
     grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  #planner .entry-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0;
   }
   #planner #gh-picker #gh-list {
     max-height: 418px;

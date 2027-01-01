@@ -996,7 +996,10 @@ function start(data, meta, catalogs) {
 
   const owns = (i, box = state.box) => Object.hasOwn(box, i);
   const current = () => ids.filter((i) => owns(i));
-  const stringify = (mode) => io.format(state.box, state.order)[mode === 'old' ? 'ids' : 'levels'];
+  function inventoryText() {
+    const { ids, levels } = io.format(state.box, state.order);
+    return ids ? `${ids}|${levels || '-'}` : '';
+  }
   const parse = (top, lower) => io.parse(top, lower, state.box, tr, shared?.levels());
   function compareButton(team) {
     const b = part('button', 'compare-btn cursor-interaction', tr('result.compare'));
@@ -1025,51 +1028,27 @@ function start(data, meta, catalogs) {
       box.append(line);
     } else box.append(part('p', 'pin-line', tr('result.changed')));
   }
-  const upper = $('#gh-out'),
-    lower = $('#gh-levels'),
-    backup = $('#gh-backup'),
+  const entry = $('#gh-out'),
     report = $('#gh-report');
-  let importedLevels = false;
-  function pasteBackup(text) {
-    const pair = splitBackup(text);
-    if (!pair) return false;
-    upper.value = pair.ids;
-    lower.value = pair.levels;
-    importedLevels = true;
-    preview();
-    if (!editing) {
-      importedLevels = false;
-      report.textContent = tr('input.same');
-    }
-    return true;
-  }
-  for (const field of [upper, lower]) {
-    field.addEventListener('paste', (event) => {
-      if (event.clipboardData && pasteBackup(event.clipboardData.getData('text/plain'))) event.preventDefault();
-    });
-  }
   function preview() {
-    const changedLevels = lower.value !== stringify('levels');
-    editing = changedLevels || upper.value !== stringify('old');
+    editing = entry.value !== inventoryText();
     pending = null;
     if (editing) {
       try {
-        pending = parse(upper.value, importedLevels || changedLevels ? lower.value : undefined);
+        const pair = splitBackup(entry.value);
+        pending = parse(pair?.ids ?? entry.value, pair?.levels);
         report.textContent = pending.text;
       } catch (e) {
         report.textContent = e.message;
       }
     } else report.textContent = '';
-    backup.hidden = true;
-    $('#gh-copy-all').disabled = editing || !upper.value;
-    $('#gh-paste-all').disabled = editing;
+    $('#gh-copy-all').disabled = editing || !entry.value;
     $('#gh-actions').hidden = !editing;
     $('#gh-apply').disabled = !pending;
     for (const b of root.querySelectorAll('[data-pane],[data-editor],[data-id],#gh-only,[data-view]'))
       b.disabled = editing;
     $('#gh-undo').disabled = editing || !undo.length;
-    for (const b of root.querySelectorAll('[data-copy]'))
-      b.disabled = editing || !$('#' + b.dataset.copy).value;
+    $('[data-copy="gh-out"]').disabled = editing || !entry.value;
     $('#gh-submit').hidden = editing;
     $('#gh-result').hidden = editing || view !== 'calc' || !computed.has(state.pane);
   }
@@ -1883,18 +1862,14 @@ function start(data, meta, catalogs) {
     $('#gh-undo').title = tr('picker.undo');
     $('#gh-undo').setAttribute('aria-label', $('#gh-undo').title);
     set('label[for="gh-out"]', tr('input.ids'));
-    set('label[for="gh-levels"]', tr('input.levels'));
     set('[data-copy="gh-out"]', tr('input.copyIds'));
-    set('[data-copy="gh-levels"]', tr('input.copyLevels'));
     set('#gh-apply', tr('input.apply'));
     set('#gh-back', tr('input.cancel'));
     $('#pure-options .cost span').replaceChildren(tr('budget.before'), flowerBadge(), tr('budget.after'));
     set('[data-rank="score"]', tr('sort.score'));
     $('[data-rank=fees]').replaceChildren(flowerBadge(tr('sort.fees')));
     set('#gh-copy-all', tr('input.copyAll'));
-    set('#gh-paste-all', tr('input.pasteAll'));
-    backup.setAttribute('aria-label', tr('help.backup'));
-    upper.placeholder = tr('input.placeholder');
+    entry.placeholder = tr('input.placeholder');
     for (const key of ['pane', 'editor', 'rank', 'sort'])
       for (const b of root.querySelectorAll('[data-' + key + ']'))
         b.setAttribute('aria-pressed', String(b.dataset[key] === state[key]));
@@ -1969,11 +1944,7 @@ function start(data, meta, catalogs) {
       set('#batch-outside', outside ? tr('picker.outside', { outside }) : '');
       $('#gh-feedback').textContent = message ? message() : '';
     }
-    if (!editing) {
-      importedLevels = false;
-      upper.value = stringify('old');
-      lower.value = stringify('levels');
-    }
+    if (!editing) entry.value = inventoryText();
     preview();
     if (!$('#gh-result').hidden) renderResults();
     refreshPinned();
@@ -2015,8 +1986,7 @@ function start(data, meta, catalogs) {
       state.order = order;
     }
   }
-  upper.addEventListener('input', preview);
-  lower.addEventListener('input', preview);
+  entry.addEventListener('input', preview);
   function levelUp(id) {
     if (!owns(id)) return;
     const v = state.box[id],
@@ -2052,7 +2022,7 @@ function start(data, meta, catalogs) {
     reorder('pure');
     render();
   });
-  root.addEventListener('click', async (e) => {
+  root.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b || b.disabled) return;
     const d = b.dataset;
@@ -2109,35 +2079,14 @@ function start(data, meta, catalogs) {
       $('#gh-guide').close();
       return;
     }
-    if (b.id === 'gh-paste-all') {
-      backup.hidden = true;
-      let text;
-      try {
-        text = await navigator.clipboard.readText();
-      } catch {
-        if (editing) return;
-        upper.focus();
-        upper.select();
-        report.textContent = tr('input.manualPaste');
-        return;
-      }
-      if (!editing && !pasteBackup(text)) report.textContent = tr('input.badBackup');
-      return;
-    }
     if (d.copy || b.id === 'gh-copy-all') {
-      const field = d.copy ? $('#' + d.copy) : backup;
-      backup.hidden = field !== backup;
-      if (field === backup) backup.value = `${upper.value}|${lower.value || '-'}`;
-      field.focus();
-      field.select();
+      entry.focus({ preventScroll: true });
+      entry.setSelectionRange(0, d.copy ? entry.value.indexOf('|') : entry.value.length);
       let ok = false;
       try {
         ok = document.execCommand('copy');
       } catch {}
-      if (ok && field === backup) {
-        backup.hidden = true;
-        b.focus({ preventScroll: true });
-      }
+      if (ok) b.focus({ preventScroll: true });
       report.textContent = ok ? tr('input.copied') : tr('input.select');
       return;
     }
@@ -2254,7 +2203,7 @@ function start(data, meta, catalogs) {
     }
     if (b.id === 'gh-apply' && pending) {
       change(pending.next, pending.order);
-      if (pending.edited) state.fees = !!lower.value.trim();
+      if (pending.edited) state.fees = pending.order.some((id) => pending.next[id] > 75);
       selected.clear();
       search.value = '';
       message = null;

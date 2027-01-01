@@ -522,10 +522,10 @@ async function sharedInventory(browser) {
     await click(".gold-announcement");
     const gold = await opened;
     gold.setDefaultTimeout(6000);
-    const ids = gold.locator("#gh-out"), levels = gold.locator("#gh-levels");
+    const ids = gold.locator("#gh-out");
     await ids.waitFor();
-    assert.equal(await ids.inputValue(), "84,4");
-    await levels.fill("95:84");
+    assert.equal(await ids.inputValue(), "84,4|-");
+    await ids.fill("84,4|95:84");
     await gold.locator("#gh-apply").click();
     await tab("selectCards");
     await find("#card-list .card").first().waitFor();
@@ -539,22 +539,22 @@ async function sharedInventory(browser) {
     await picker.fill("84,560");
     await click("#copy-backup");
     assert.equal(await page.evaluate(() => window.backup), "84,560|95:84");
-    assert.equal(await ids.inputValue(), "84,4");
+    assert.equal(await ids.inputValue(), "84,4|95:84");
     for (const [value, expected] of [["560,4", ""], ["560,84,4", "95:84"], ["84,4|100:84", "100:84"]]) {
         await picker.fill(value);
         await click("#apply-selection");
-        await gold.waitForFunction(v => document.querySelector("#gh-levels").value === v, expected);
-        assert.equal(await ids.inputValue(), value.split("|")[0]);
+        const combined = value.split("|")[0] + "|" + (expected || "-");
+        await gold.waitForFunction(v => document.querySelector("#gh-out").value === v, combined);
     }
     await tab("calc");
     await find("#card-input").fill("560");
     await gold.reload();
     await ids.waitFor();
-    assert.equal(await ids.inputValue(), "84,4");
-    assert.equal(await levels.inputValue(), "100:84");
+    assert.equal(await ids.inputValue(), "84,4|100:84");
     await ids.fill("84,4,560");
     await gold.locator("#gh-apply").click();
     await page.waitForFunction(() => document.querySelector("#selected-ids").value === "84,4,560");
+    assert.equal(await ids.inputValue(), "84,4,560|100:84");
     await gold.close();
     await done();
     console.log("Shared inventory and SSR level round trips passed");

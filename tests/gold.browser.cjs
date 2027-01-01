@@ -63,7 +63,7 @@ module.exports = async function gold(browser, origin, width) {
     await find('#gh-result').waitFor();
     await find('#cancel').waitFor({ state: 'hidden' });
   }
-  async function copyBackup() {
+  async function copyBackup(selector = '#gh-copy-all') {
     // Capture the selection without changing the system clipboard.
     await page.evaluate(() => {
       document.execCommand = (command) => {
@@ -73,15 +73,14 @@ module.exports = async function gold(browser, origin, width) {
         return true;
       };
     });
-    await click('#gh-copy-all');
+    await click(selector);
     return page.evaluate(() => {
       delete document.execCommand;
       return window.copiedBackup;
     });
   }
   async function apply(ids, levels) {
-    await find('#gh-out').fill(ids);
-    if (levels !== undefined) await find('#gh-levels').fill(levels);
+    await find('#gh-out').fill(levels === undefined ? ids : ids + '|' + levels);
     await click('#gh-apply');
   }
   async function checkGuideLabels(locale) {
@@ -101,14 +100,11 @@ module.exports = async function gold(browser, origin, width) {
       ['teams', '#pure-options .cost > span'],
       ['start', '#gh-apply'],
       ['start', '#gh-copy-all'],
-      ['start', '#gh-paste-all'],
       ['start', '[data-copy="gh-out"]'],
-      ['start', '[data-copy="gh-levels"]'],
       ['cards', '#budget-label'],
       ['cards', '#gh-filter span'],
       ['cards', '#gh-undo span'],
       ['cards', '.brushes .hint'],
-      ['cards', 'label[for="gh-levels"]'],
       ['skills', '[data-sort="skill"]'],
     ];
     for (const [panel, selector] of pairs) {
@@ -204,10 +200,9 @@ module.exports = async function gold(browser, origin, width) {
   await click('#guide-skip');
   await click('#gh-close');
   assert.equal(await find('#gh-run').innerText(), '计算');
-  assert.equal(await find('#gh-out').getAttribute('placeholder'), '粘贴持有卡号');
+  assert.match(await find('#gh-out').getAttribute('placeholder'), /84,560\|80:84/);
   assert.match(await find('#cache-note').innerText(), /一键复制/);
   await checkPhoneFont('#gh-out', '13px');
-  await checkPhoneFont('#gh-levels', '13px');
   await checkPhoneFont('#threshold', '13px');
   if (mobile) {
     const modes = await find('.panes').boundingBox();
@@ -282,34 +277,14 @@ module.exports = async function gold(browser, origin, width) {
   await click('#gh-lang');
   await click('[data-locale=zh]');
   await apply('84，560,893,1071,4,84');
-  assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4');
+  assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4|-');
   assert.equal(await copyBackup(), '84,560,893,1071,4|-');
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-      readText: async () => 'ID: 84,560\r\nLv: 80:84',
-    } });
-  });
-  await click('#gh-paste-all');
-  assert.equal(await find('#gh-out').inputValue(), '84,560');
-  assert.equal(await find('#gh-levels').inputValue(), '80:84');
+  assert.equal(await find('.entry-row textarea').count(), 1);
+  assert.equal(await find('#gh-paste-all').count(), 0);
+  await find('#gh-out').fill('ID: 84,560\nLv: 80:84');
+  assert.ok(await find('#gh-apply').isEnabled());
   await click('#gh-back');
-  assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4');
-  await page.evaluate(() => {
-    navigator.clipboard.readText = async () => { throw Error('denied'); };
-  });
-  await click('#gh-paste-all');
-  assert.match(await find('#gh-report').innerText(), /粘贴整份备份/);
-  await find('#gh-out').fill('84,560');
-  await find('#gh-levels').fill('80:84');
-  await page.evaluate(() => {
-    delete navigator.clipboard;
-    const data = new DataTransfer();
-    data.setData('text/plain', window.copiedBackup);
-    document.querySelector('#gh-levels').dispatchEvent(new ClipboardEvent('paste', { clipboardData: data }));
-  });
-  assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4');
-  assert.equal(await find('#gh-levels').inputValue(), '');
-  assert.match(await find('#gh-report').innerText(), /一致/);
+  assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4|-');
   await run();
   assert.match(await find('#stats').innerText(), /21 队/);
   assert.match(await find('.group>summary').first().innerText(), /969,000/);
@@ -440,7 +415,7 @@ module.exports = async function gold(browser, origin, width) {
   await click('[data-editor=tier]');
   assert.equal(await find('#edit-tip').innerText(), 'カードを選ぶたびにLv.＋5（Lv.100の次はLv.75）');
   await click('[data-id="84"]');
-  assert.equal(await find('#gh-levels').inputValue(), '80:84');
+  assert.equal((await find('#gh-out').inputValue()).split('|')[1], '80:84');
   await click('#gh-undo');
   await check('tier-ja');
   await click('[data-editor=batch]');
@@ -484,9 +459,9 @@ module.exports = async function gold(browser, origin, width) {
   await click('#gh-only');
   await click('[data-tier="85"]');
   assert.equal(await find('#batch-count').innerText(), '本批已选 0 张');
-  assert.equal(await find('#gh-levels').inputValue(), '85:84,560');
+  assert.equal((await find('#gh-out').inputValue()).split('|')[1], '85:84,560');
   await click('#gh-undo');
-  assert.equal(await find('#gh-levels').inputValue(), '');
+  assert.equal((await find('#gh-out').inputValue()).split('|')[1], '-');
   await click('#gh-only');
   await click('#gh-all');
   await find('#gh-find').fill('Chloe');
@@ -496,7 +471,7 @@ module.exports = async function gold(browser, origin, width) {
   await click('#gh-all');
   await click('[data-tier="90"]');
   await click('[data-view=calc]');
-  assert.equal(await find('#gh-levels').inputValue(), '90:84,560,893,1071');
+  assert.equal((await find('#gh-out').inputValue()).split('|')[1], '90:84,560,893,1071');
   await click('#gh-undo');
   assert.ok(await find('#gh-free-check').isChecked());
   await click('#gh-free-check');
@@ -519,6 +494,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.ok(await find('#castle-info').isHidden());
   await apply('114,449,1475,1644,4', '100：114');
   assert.equal(await copyBackup(), '114,449,1475,1644,4|100:114');
+  assert.equal(await copyBackup('[data-copy="gh-out"]'), '114,449,1475,1644,4');
   await run();
   assert.match(await find('#gh-cases').innerText(), /352,500/);
   assert.doesNotMatch(await find('#gh-cases').textContent(), /\[object /);
@@ -713,12 +689,11 @@ module.exports = async function gold(browser, origin, width) {
   assert.equal(before.threshold, '81.5');
   assert.equal(before.rank, 'fees');
   assert.equal(before.fees, true);
-  await find('#gh-levels').fill('85:449'); // Unapplied input should not replace the inventory.
+  await find('#gh-out').fill('114,449,1475,1644,4|85:449'); // Unapplied input should not replace the inventory.
   await page.reload();
   await find('#gh-run').waitFor();
   assert.ok(await find('#gh-guide').isHidden());
-  assert.equal(await find('#gh-out').inputValue(), '114,449,1475,1644,4');
-  assert.equal(await find('#gh-levels').inputValue(), '100:114');
+  assert.equal(await find('#gh-out').inputValue(), '114,449,1475,1644,4|100:114');
   assert.match(await find('#cache-note').innerText(), /消える/);
   assert.ok(await find('#gh-free-check').isChecked());
   assert.ok(await find('#gh-loan').isDisabled());
@@ -758,16 +733,16 @@ module.exports = async function gold(browser, origin, width) {
   assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('shoot300k.gold.v1'))), before);
   await click('#gh-borrow');
   assert.equal(await page.evaluate(() => localStorage.getItem('cardInput')), '42');
-  await find('#gh-levels').fill('80:4');
+  await find('#gh-out').fill('114,449,1475,1644,4|80:4');
   assert.ok(await find('#gh-apply').isDisabled());
   assert.match(await find('#gh-report').innerText(), /4はSSRではありません/);
-  await find('#gh-levels').fill('80:84');
+  await find('#gh-out').fill('114,449,1475,1644,4|80:84');
   assert.match(await find('#gh-report').innerText(), /84が「所持カードの番号」にありません/);
-  await find('#gh-levels').fill('80:114;95:114');
+  await find('#gh-out').fill('114,449,1475,1644,4|80:114;95:114');
   assert.match(await find('#gh-report').innerText(), /複数のレベル/);
-  await find('#gh-levels').fill('79:114');
+  await find('#gh-out').fill('114,449,1475,1644,4|79:114');
   assert.match(await find('#gh-report').innerText(), /75・80・85・90・95・100.*80:1075,90;95:893;100:114/);
-  await find('#gh-levels').fill('85:449');
+  await find('#gh-out').fill('114,449,1475,1644,4|85:449');
   assert.match(await find('#gh-report').innerText(), /1枚がLv.75に戻ります/);
   await click('#gh-back');
   await click('#gh-help');
@@ -820,7 +795,7 @@ module.exports = async function gold(browser, origin, width) {
   await click('#gh-close');
   await page.reload();
   await find('#gh-guide').waitFor();
-  assert.equal(await find('#gh-levels').inputValue(), '100:114');
+  assert.equal((await find('#gh-out').inputValue()).split('|')[1], '100:114');
   await click('#gh-close');
   // Simulate a cache from the two-list editor, including a duplicate selection.
   await page.evaluate(() => {
