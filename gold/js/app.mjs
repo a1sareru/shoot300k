@@ -1030,6 +1030,28 @@ function start(data, meta, catalogs) {
   }
   const entry = $('#gh-out'),
     report = $('#gh-report');
+  // Keep native editing, selection and copy. Only the suffix gets a visual overlay.
+  const glow = $('.level-glow');
+  const suffix = document.createElement('span');
+  const prefix = document.createTextNode('');
+  glow.append(prefix, suffix);
+  function syncScroll() {
+    glow.scrollTop = entry.scrollTop;
+    glow.scrollLeft = entry.scrollLeft;
+  }
+  function paintLevels() {
+    const split = entry.value.indexOf('|') + 1;
+    prefix.data = split ? entry.value.slice(0, split) : '';
+    suffix.textContent = split ? entry.value.slice(split) : '';
+    syncScroll();
+  }
+  entry.addEventListener('scroll', syncScroll, { passive: true });
+  new ResizeObserver(() => {
+    glow.style.width = entry.clientWidth + 'px';
+    glow.style.height = entry.clientHeight + 'px';
+    if (!editing && document.activeElement !== entry) entry.scrollTop = entry.scrollHeight;
+    syncScroll();
+  }).observe(entry);
   function preview() {
     editing = entry.value !== inventoryText();
     pending = null;
@@ -1048,7 +1070,6 @@ function start(data, meta, catalogs) {
     for (const b of root.querySelectorAll('[data-pane],[data-editor],[data-id],#gh-only,[data-view]'))
       b.disabled = editing;
     $('#gh-undo').disabled = editing || !undo.length;
-    $('[data-copy="gh-out"]').disabled = editing || !entry.value;
     $('#gh-submit').hidden = editing;
     $('#gh-result').hidden = editing || view !== 'calc' || !computed.has(state.pane);
   }
@@ -1854,7 +1875,6 @@ function start(data, meta, catalogs) {
     $('#gh-undo').title = tr('picker.undo');
     $('#gh-undo').setAttribute('aria-label', $('#gh-undo').title);
     set('label[for="gh-out"]', tr('input.ids'));
-    set('[data-copy="gh-out"]', tr('input.copyIds'));
     set('#gh-apply', tr('input.apply'));
     set('#gh-back', tr('input.cancel'));
     $('#pure-options .cost span').replaceChildren(tr('budget.before'), flowerBadge(), tr('budget.after'));
@@ -1936,7 +1956,14 @@ function start(data, meta, catalogs) {
       set('#batch-outside', outside ? tr('picker.outside', { outside }) : '');
       $('#gh-feedback').textContent = message ? message() : '';
     }
-    if (!editing) entry.value = inventoryText();
+    if (!editing) {
+      const text = inventoryText();
+      if (entry.value !== text) {
+        entry.value = text;
+        entry.scrollTop = entry.scrollHeight;
+        paintLevels();
+      }
+    }
     preview();
     if (!$('#gh-result').hidden) renderResults();
     refreshPinned();
@@ -1978,7 +2005,10 @@ function start(data, meta, catalogs) {
       state.order = order;
     }
   }
-  entry.addEventListener('input', preview);
+  entry.addEventListener('input', () => {
+    paintLevels();
+    preview();
+  });
   function levelUp(id) {
     if (!owns(id)) return;
     const v = state.box[id],
@@ -2071,9 +2101,9 @@ function start(data, meta, catalogs) {
       $('#gh-guide').close();
       return;
     }
-    if (d.copy || b.id === 'gh-copy-all') {
+    if (b.id === 'gh-copy-all') {
       entry.focus({ preventScroll: true });
-      entry.setSelectionRange(0, d.copy ? entry.value.indexOf('|') : entry.value.length);
+      entry.select();
       let ok = false;
       try {
         ok = document.execCommand('copy');
@@ -2205,6 +2235,7 @@ function start(data, meta, catalogs) {
     }
     if (b.id === 'gh-back') editing = false;
     render();
+    if (b.id === 'gh-apply') entry.scrollTop = entry.scrollHeight;
     if (d.bump)
       root
         .querySelector('[data-bump="' + d.bump + '"][data-group="' + d.group + '"]')

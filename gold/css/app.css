@@ -853,10 +853,27 @@
 #planner .panes button {
   padding: 4px 16px;
 }
-#planner .backup-actions {
-  display: flex;
-  gap: 4px;
-  margin-inline-start: auto;
+#planner .inventory-editor {
+  position: relative;
+}
+#planner .level-glow {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  white-space: pre-wrap;
+  color: transparent;
+}
+#planner .level-glow span {
+  color: light-dark(#de006fbf, #ff78d5dc);
+  text-shadow: 0 0 3px light-dark(#ff149344, #ff37ba61);
+}
+@media (forced-colors: active) {
+  #planner .level-glow {
+    display: none;
+  }
 }
 #planner .output .bar {
   margin-top: 2px;
@@ -864,9 +881,10 @@
 #planner .output .link {
   padding-inline: 4px;
 }
-#planner .entry-row textarea {
+#planner .entry-row textarea,
+#planner .level-glow {
+  font: 12px/1.4 ui-monospace, monospace;
   padding: 4px 6px;
-  line-height: 1.4;
   overflow-wrap: anywhere;
   word-break: break-all;
 }
@@ -2827,12 +2845,16 @@ body {
     font-size: 12px;
   }
   #planner .entry-row textarea,
+  #planner .level-glow,
   #planner .adjust input[type='number'],
   #planner .skill-items input[type='number'] {
     font-size: 13px;
   }
   #planner .entry-row textarea {
     height: 44px;
+  }
+  #planner .entry-row textarea,
+  #planner .level-glow {
     padding: 2px 4px;
     line-height: 1.2;
   }

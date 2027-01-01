@@ -63,7 +63,7 @@ module.exports = async function gold(browser, origin, width) {
     await find('#gh-result').waitFor();
     await find('#cancel').waitFor({ state: 'hidden' });
   }
-  async function copyBackup(selector = '#gh-copy-all') {
+  async function copyBackup() {
     // Capture the selection without changing the system clipboard.
     await page.evaluate(() => {
       document.execCommand = (command) => {
@@ -73,7 +73,7 @@ module.exports = async function gold(browser, origin, width) {
         return true;
       };
     });
-    await click(selector);
+    await click('#gh-copy-all');
     return page.evaluate(() => {
       delete document.execCommand;
       return window.copiedBackup;
@@ -100,7 +100,6 @@ module.exports = async function gold(browser, origin, width) {
       ['teams', '#pure-options .cost > span'],
       ['start', '#gh-apply'],
       ['start', '#gh-copy-all'],
-      ['start', '[data-copy="gh-out"]'],
       ['cards', '#budget-label'],
       ['cards', '#gh-filter span'],
       ['cards', '#gh-undo span'],
@@ -280,6 +279,8 @@ module.exports = async function gold(browser, origin, width) {
   assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4|-');
   assert.equal(await copyBackup(), '84,560,893,1071,4|-');
   assert.equal(await find('.entry-row textarea').count(), 1);
+  assert.equal(await find('.entry-row button').count(), 1);
+  assert.equal(await find('.level-glow span').textContent(), '-');
   assert.equal(await find('#gh-paste-all').count(), 0);
   await find('#gh-out').fill('ID: 84,560\nLv: 80:84');
   assert.ok(await find('#gh-apply').isEnabled());
@@ -493,8 +494,8 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('[data-choose=people]').innerText(), mobile ? /育成角色\(0\)/ : /不限/);
   assert.ok(await find('#castle-info').isHidden());
   await apply('114,449,1475,1644,4', '100：114');
+  assert.equal(await find('.level-glow span').textContent(), '100:114');
   assert.equal(await copyBackup(), '114,449,1475,1644,4|100:114');
-  assert.equal(await copyBackup('[data-copy="gh-out"]'), '114,449,1475,1644,4');
   await run();
   assert.match(await find('#gh-cases').innerText(), /352,500/);
   assert.doesNotMatch(await find('#gh-cases').textContent(), /\[object /);

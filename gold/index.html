@@ -125,12 +125,12 @@
         <div class="entry-row">
           <div class="bar">
             <label for="gh-out"></label>
-            <div class="backup-actions">
-              <button data-copy="gh-out" class="link"></button>
-              <button id="gh-copy-all" class="link"></button>
-            </div>
+            <button id="gh-copy-all" class="link"></button>
           </div>
-          <textarea id="gh-out" rows="3" spellcheck="false"></textarea>
+          <div class="inventory-editor">
+            <textarea id="gh-out" rows="3" spellcheck="false"></textarea>
+            <div class="level-glow" aria-hidden="true"></div>
+          </div>
         </div>
         <div class="adjust" id="pure-options">
           <label><span id="threshold-label"></span> <input type="number" min="0" step="any" value="85" id="threshold"></label>

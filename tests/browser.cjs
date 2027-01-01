@@ -518,14 +518,29 @@ async function sharedInventory(browser) {
         localStorage.setItem("cardInput", "84,4");
         localStorage.setItem("shoot300k.gold.skipHelp", "1");
     });
-    const opened = page.waitForEvent("popup");
-    await click(".gold-announcement");
-    const gold = await opened;
-    gold.setDefaultTimeout(6000);
+    async function openGold() {
+        const opened = page.waitForEvent("popup");
+        await click(".gold-announcement");
+        const popup = await opened;
+        popup.setDefaultTimeout(6000);
+        await popup.locator("#gh-out").waitFor();
+        return popup;
+    }
+    // Build a valid legacy Gold snapshot, then simulate two pre-sharing inventories.
+    const legacy = await openGold();
+    assert.equal(await legacy.locator("#gh-out").inputValue(), "84,4|-");
+    await legacy.locator("#gh-out").fill("84,560|95:84");
+    await legacy.locator("#gh-apply").click();
+    await legacy.close();
+    await page.evaluate(() => {
+        localStorage.removeItem("shoot300k.collection.v1");
+        localStorage.setItem("cardInput", "84,4");
+    });
+    const gold = await openGold();
     const ids = gold.locator("#gh-out");
     await ids.waitFor();
-    assert.equal(await ids.inputValue(), "84,4|-");
-    await ids.fill("84,4|95:84");
+    assert.equal(await ids.inputValue(), "84,560,4|95:84");
+    await ids.fill("84,4");
     await gold.locator("#gh-apply").click();
     await tab("selectCards");
     await find("#card-list .card").first().waitFor();
@@ -555,7 +570,22 @@ async function sharedInventory(browser) {
     await gold.locator("#gh-apply").click();
     await page.waitForFunction(() => document.querySelector("#selected-ids").value === "84,4,560");
     assert.equal(await ids.inputValue(), "84,4,560|100:84");
+    const longList = Array.from({length: 750}, (_, i) => i + 1).join(",") + "|80:84;100:560";
+    await ids.fill(longList);
+    await gold.locator("#gh-apply").click();
     await gold.close();
+    const reopened = await openGold();
+    assert.equal(await reopened.locator("#gh-out").inputValue(), longList);
+    assert.equal(await reopened.locator(".level-glow span").textContent(), "80:84;100:560");
+    for (const width of [1240, 390, 820]) {
+        await reopened.setViewportSize({width, height: 920});
+        await reopened.waitForFunction(() => {
+            const input = document.querySelector("#gh-out"), glow = document.querySelector(".level-glow");
+            return input.scrollTop > 0 && Math.abs(input.scrollTop + input.clientHeight - input.scrollHeight) <= 1 &&
+                Math.abs(input.scrollTop - glow.scrollTop) <= 1 && glow.clientWidth === input.clientWidth;
+        });
+    }
+    await reopened.close();
     await done();
     console.log("Shared inventory and SSR level round trips passed");
 }
