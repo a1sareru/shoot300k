@@ -101,6 +101,7 @@ module.exports = async function gold(browser, origin, width) {
   }
   await page.goto(origin + '/shoot300k/gold/');
   await find('#gh-run').waitFor();
+  assert.equal(await page.title(), 'Golden Deck for mhyk @ shoot300k');
   assert.equal(await find('#gh-out').inputValue(), '');
   assert.match(await find('#scope').innerText(), /Lv\.75 和 Lv\.100.*都必须属于恒常五色/);
   assert.match(await find('#scope').innerText(), /只计恒常五色的金特性.*Lv\.100/);
@@ -230,6 +231,7 @@ module.exports = async function gold(browser, origin, width) {
   await page.evaluate(() => localStorage.setItem('cardInput', '42'));
   await click('#gh-lang');
   await click('[data-locale=ja]');
+  assert.equal(await page.title(), 'Golden Deck for mhyk @ shoot300k');
   assert.equal(await find('[data-view=pick]').innerText(), '所持カードチェッカー');
   assert.equal(await find('#gh-lang').getAttribute('aria-label'), '言語を変更。現在の言語は日本語です。');
   if (mobile) {

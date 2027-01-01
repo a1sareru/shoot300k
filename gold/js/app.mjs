@@ -684,7 +684,6 @@ function start(data, meta, catalogs) {
   $('#must-search').oninput = paintMust;
   function paintSettings(set, mixed) {
     document.documentElement.lang = root.lang;
-    document.title = tr('app.title') + ' · shoot300k';
     $('.gold').setAttribute('aria-label', $('h2').textContent);
     set('#old-site', tr('nav.legacy'));
     $('#pure-options').hidden = mixed;
