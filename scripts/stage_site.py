@@ -17,7 +17,7 @@ def ui_files(root):
             for path in sorted((source / folder).glob("*" + suffix)):
                 yield prefix / folder / path.name, path
     yield Path("site.webmanifest"), root / "classic/site.webmanifest"
-    for name in ("game.json", "skills.json", "petal.png"):
+    for name in ("skills.json", "petal.png"):
         yield Path("gold") / name, root / "gold" / name
 
 
@@ -57,6 +57,7 @@ def stage(site, *, preview=False, root=ROOT):
     (site / index.parent).mkdir(exist_ok=True)
     shutil.copyfile(root / index, site / index)
     if preview:
+        sources[index] = root / index
         (site / "solutions").mkdir()
         shutil.copyfile(root / "solutions/full_solution.json", site / "solutions/full_solution.json")
     else:

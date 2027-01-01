@@ -38,10 +38,10 @@ class StageSiteTest(unittest.TestCase):
         for file in ("js/utils.js", "js/i18n.js", f"gold/js-{version}/app.mjs"):
             self.assertIn("?v=" + version, (site / file).read_text())
         for file in ("css/openmoji-svg-color/2B50.svg", "lang/kr.json", "gold/lang/zh.json",
-                     "gold/game.json", "gold/skills.json", "site.webmanifest", "public/data/card_index.json",
+                     "gold/skills.json", "site.webmanifest", "public/data/card_index.json",
                      "solutions/full_solution.json", "repo-last-update", "data-last-update"):
             self.assertTrue((site / file).is_file(), file)
-        for file in ("classic", "scripts", "gold/private.txt", "gold/js"):
+        for file in ("classic", "scripts", "gold/private.txt", "gold/js", "gold/game.json", "gold/data"):
             self.assertFalse((site / file).exists(), file)
         modules = site / "gold" / ("js-" + version)
         self.assertTrue((modules / "worker.mjs").is_file())

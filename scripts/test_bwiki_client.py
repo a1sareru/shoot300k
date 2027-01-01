@@ -45,6 +45,14 @@ class BWikiTest(unittest.TestCase):
         self.addCleanup(patch.stopall)
         self.client = wiki.Client()
 
+    def test_card_sources_keep_page_identity_and_reject_missing_pages(self):
+        def page(n):
+            return {"title": f"Card {n}", "revisions": [{"slots": {"main": {"content": str(n)}}}]}
+        self.get.return_value = response({"query": {"pages": [page(10), page(8)]}})
+        self.assertEqual(dict(self.client.card_sources([8, 10])), {8: "8", 10: "10"})
+        with self.assertRaises(wiki.BWikiError):
+            list(self.client.card_sources([8, 9, 10]))
+
     def test_native_cursor_and_short_page_without_cursor(self):
         self.get.side_effect = [cards(1, 2, cursor="2"), cards("3"), cards(4), cards()]
         rows = self.client.ask([wiki.CARD_ID, "说明"], page_size=2)

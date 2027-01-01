@@ -4,6 +4,7 @@ on:
   push:
     branches: ["main"]
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: write
@@ -22,6 +23,8 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v6
         with:
+          # A maintenance run may have advanced main since the caller started.
+          ref: main
           fetch-depth: 0
 
       - name: Set Up Python
@@ -42,10 +45,9 @@ jobs:
           python -B -m unittest discover -s scripts -p 'test_*.py'
           python -B scripts/maintain.py --check
 
-      - name: Build the card index and solutions
+      - name: Build the shared card index and solutions
         run: |
           python -B scripts/build_index.py --with-solutions
-          python -B scripts/build_gold_index.py
 
       - name: Test Frontend
         run: node --test tests/*.test.cjs

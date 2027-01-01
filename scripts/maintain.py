@@ -14,6 +14,7 @@ from PIL import Image
 
 from bwiki_client import API, BWikiError, Client
 from build_index import DATA, DEFINITIONS, TRAITS, build_index, check_silver, internal
+from build_gold_index import enrich
 from skill_index import icon_names, wiki_skills
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -95,9 +96,10 @@ def save_checkpoint(path, versions, cards):
 
 
 def verified_through(root):
-    """Last contiguous display ID checked against the exported master tables."""
-    marker = root / LOG / "tsv_verified_through.txt"
-    return int(marker.read_text()) if marker.exists() else 0
+    """Last contiguous display ID verified manually."""
+    marker = root / LOG / "verified_through.txt"
+    # A missing checkpoint must not silently unprotect the entire collection.
+    return int(marker.read_text(encoding="utf-8"))
 
 
 def fetch_cards(client, versions, root, checkpoint=None):
@@ -196,7 +198,7 @@ def build_tables(root, stage, cards):
     previous = {int(row["id"]): row for row in table}
     verified = verified_through(root)
     if not 0 <= verified <= len(previous):
-        raise ValueError("Invalid TSV coverage against existing card list")
+        raise ValueError("Invalid verification range against existing card list")
     checkpoint = root / LOG / "last_card_info_id.txt"
     if checkpoint.is_file() and int(checkpoint.read_text()) > internal(len(cards)):
         raise ValueError("Wiki response ends before the last successful checkpoint")
@@ -222,8 +224,11 @@ def build_tables(root, stage, cards):
             conflicts.append(n)
         row["permanent"] = "1" if card["获取方式"] in PERMANENT else "0"
 
+        for i in (1, 2):
+            row.setdefault(f"skill_{i}_name", "")
+            row.setdefault(f"skill_{i}_lv5", "")
         # Wiki still maintains availability and images for verified cards.
-        # Never replace TSV slots with a differently ordered Wiki template.
+        # Never replace verified slots with a differently ordered Wiki template.
         if n <= verified:
             continue
         row["attribute"], row["skill_1"], row["skill_2"] = wiki_skills(n, card)
@@ -234,8 +239,10 @@ def build_tables(root, stage, cards):
             rows = sources[slot][1][cid]
             old_ids = [item["characteristic_id"] for item in rows]
             # Historical event IDs cannot be recovered from Wiki names.
-            if rows and (rarity < 3 or (len(rows) == 4 and
+            if rows and (rarity < 3 or (rarity == 3 and len(rows) == 4 and
                                        silver.intersection(old_ids) == silver.intersection(ids))):
+                continue
+            if old_ids == ids:
                 continue
             replacement = []
             for i, tag in enumerate(ids):
@@ -246,7 +253,7 @@ def build_tables(root, stage, cards):
                     item["No"] = str(i + 1)
                 if len(rows) == len(ids):
                     item = dict(rows[i])
-                    if tag in lookup.values() or old_ids[i] in silver:
+                    if rarity == 4 or tag in lookup.values() or old_ids[i] in silver:
                         item["characteristic_id"] = tag
                 replacement.append(item)
             updates[slot][cid] = replacement
@@ -266,6 +273,27 @@ def build_tables(root, stage, cards):
     index = build_index(out, old / DEFINITIONS)["cards"]
     print(f"{len(cards)} cards, {len(index)} playable")
     return index
+
+
+def stage_skill_text(client, root, stage, cards):
+    verified = verified_through(root)
+    numbers = [n for n, card in cards.items() if n > verified and card["稀有度"] == "SSR"]
+    if not numbers:
+        return
+    path = stage / DATA / "character_card.csv"
+    rows = read_csv(path)
+    for n, source in client.card_sources(numbers):
+        fields = dict(re.findall(r"(?m)^\s*\|\s*卡牌(编号|技能[12](?:名称|效果LV5))\s*=[ \t]*([^\r\n|]*)", source))
+        if fields.get("编号", "").strip() != str(n):
+            raise ValueError(f"Wrong template for card {n}")
+        slots = [[fields.get(f"技能{i}{field}", "").strip() for field in ("效果LV5", "名称")]
+                 for i in (1, 2)]
+        if not all(value for slot in slots for value in slot):
+            raise ValueError(f"Card {n}: incomplete skill text")
+        for i, (desc, name) in enumerate(slots, 1):
+            rows[n - 1][f"skill_{i}_name"] = name
+            rows[n - 1][f"skill_{i}_lv5"] = desc
+    write_csv(path, rows)
 
 
 def validate_png(path):
@@ -309,7 +337,11 @@ def verify(root, stage):
 
     data = file(DATA / "character_card.csv").parent
     index = build_index(data, file(DATA / DEFINITIONS))
+    if any(c["rarity"] == 4 for c in index["cards"].values()):
+        enrich(index, root, stage)
     count = len(read_csv(data / "character_card.csv"))
+    if not 0 <= verified_through(root) <= count:
+        raise ValueError("Invalid verification range against existing card list")
     if int(file(LOG / "last_card_info_id.txt").read_text()) != internal(count):
         raise ValueError("Invalid maintenance checkpoint")
     for tag in index["traits"]:
@@ -361,6 +393,7 @@ def update(root, client, *, dry_run=False, refresh_icons=True):
                 stage = Path(directory)
                 cards = fetch_cards(client, versions, root, checkpoint)
                 index = build_tables(root, stage, cards)
+                stage_skill_text(client, root, stage, cards)
                 stage_icons(client, root, stage, len(cards), index, refresh_icons)
                 verify(root, stage)
                 if source_versions(client) != versions:

@@ -1,3 +1,4 @@
+import { plannerData } from './cards.mjs';
 import { translate } from './i18n.mjs';
 import { levels as nums, inventory, storageKey } from './inventory.mjs';
 import {
@@ -23,7 +24,7 @@ async function load(name) {
   return res.json();
 }
 const loading = document.getElementById('loading');
-Promise.all([load('game.json'), load('skills.json'), load('lang/zh.json'), load('lang/ja.json')])
+Promise.all([load('../public/data/card_index.json').then(plannerData), load('skills.json'), load('lang/zh.json'), load('lang/ja.json')])
   .then(([data, meta, zh, ja]) => start(data, meta, { zh, ja }))
   .catch((error) => {
     console.error(error);

@@ -20,6 +20,8 @@ class SnapshotTest(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         self.stage = self.root / "stage"
+        (self.root / m.LOG).mkdir(parents=True)
+        (self.root / m.LOG / "verified_through.txt").write_text("0")
         data = self.root / m.DATA
         data.mkdir(parents=True)
         for name in ["character.csv", "characteristics_normal.csv"]:
@@ -236,10 +238,15 @@ class SnapshotTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.build_tables(self.root, self.root / "shrink", {1: self.card})
 
-    def test_verified_cards_keep_tsv_slots_but_new_cards_still_sync(self):
+    def test_missing_marker_never_resets_verification(self):
+        (self.root / m.LOG / "verified_through.txt").unlink()
+        with self.assertRaises(FileNotFoundError):
+            m.build_tables(self.root, self.stage, {1: self.card})
+
+    def test_verified_cards_keep_corrected_slots_but_new_cards_still_sync(self):
         m.build_tables(self.root, self.stage, {1: self.card})
         m.publish(self.root, self.stage, False)
-        (self.root / m.LOG / "tsv_verified_through.txt").write_text("1")
+        (self.root / m.LOG / "verified_through.txt").write_text("1")
         edited = dict(self.card, 获取方式="活动报酬", 属性="蓝", 技能1编号="2",
                       持有特性成长="安定/栄誉/古風/幸運")
         index = m.build_tables(self.root, self.root / "again", {1: edited, 2: dict(edited, 编号=2)})
@@ -251,6 +258,37 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual(index[2]["skills"][0], "属性-2")
         self.assertEqual(index[2]["attribute"], "蓝")
         self.assertEqual(m.LEVELS[2], [15, 30, 55, 70])
+
+    def test_new_ssr_and_gold_only_edits_reach_both_sites(self):
+        shutil.copytree(m.ROOT / "gold/data", self.root / "gold/data")
+        client = Mock()
+        client.card_sources.return_value = [(1, """{{卡牌
+|卡牌编号=1
+|卡牌技能1名称=一
+|卡牌技能1效果LV5=説明1
+|卡牌技能2名称=二
+|卡牌技能2效果LV5=説明2
+}}""")]
+        for i, (gold, expected) in enumerate([("神聖/正義", ("10", "11")),
+                                               ("紅傘/神聖", ("655", "10")),
+                                               ("新特性/神聖", ("event:新特性", "10"))]):
+            with self.subTest(gold=gold):
+                stage = self.root / str(i)
+                cards = {1: dict(self.card, 稀有度="SSR", 持有特性基础="古風/我慢/元気/楽観",
+                                 持有特性成长="安定/知性/" + gold)}
+                classic = m.build_tables(self.root, stage, cards)
+                m.stage_skill_text(client, self.root, stage, cards)
+                result = m.enrich(m.build_index(stage / m.DATA, self.root / m.DATA / m.DEFINITIONS),
+                                      self.root, stage)
+                card = result["cards"][1]
+                self.assertEqual((card["gold75"], card["gold100"]), expected)
+                self.assertEqual(list(map(int, card["tags"])), classic[1]["tags"])
+                self.assertEqual(card["skillText"][0], ["説明1", "一"])
+                self.assertEqual(result["cardCount"], 1)
+                m.publish(self.root, stage, False)
+        client.card_sources.return_value = [(1, "|卡牌编号=1")]
+        with self.assertRaises(ValueError):
+            m.stage_skill_text(client, self.root, stage, cards)
 
     def test_incomplete_data_does_not_publish(self):
         for i, bad in enumerate([dict(属性=""), dict(持有特性基础="我慢"), dict(所属角色="No"),

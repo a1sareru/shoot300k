@@ -1,0 +1,1396 @@
+{
+  "traitIds": {
+    "神聖": 10,
+    "正義": 11,
+    "威厳": 12,
+    "勇気": 22,
+    "愛情": 23,
+    "勝利": 24,
+    "自然": 34,
+    "幸運": 35,
+    "再生": 36,
+    "信頼": 46,
+    "誠実": 47,
+    "残酷": 48,
+    "神秘": 58,
+    "優雅": 59,
+    "高貴": 60,
+    "勇敢": 181,
+    "破天荒": 187,
+    "真心": 193,
+    "高潔": 199,
+    "矜持": 205,
+    "不屈": 336,
+    "夢中": 342,
+    "団結": 348,
+    "慎重": 354,
+    "強者": 360
+  },
+  "maps": [
+    {
+      "id": 1,
+      "nameJa": "オズの爪痕",
+      "success": [
+        "勇気",
+        "幸運",
+        "不屈"
+      ],
+      "episodes": [
+        {
+          "titleJa": "オズへの印象（１）",
+          "gold": [
+            {
+              "trait": "正義"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットにいた魔法使い",
+          "gold": [
+            {
+              "trait": "信頼",
+              "choice": 2,
+              "optionJa": "やめておく"
+            }
+          ]
+        },
+        {
+          "titleJa": "オズへの印象（５）",
+          "gold": [
+            {
+              "trait": "勝利"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "nameJa": "グランヴェル城",
+      "success": [
+        "神聖",
+        "自然",
+        "矜持"
+      ],
+      "episodes": [
+        {
+          "titleJa": "＜大いなる厄災＞について",
+          "gold": [
+            {
+              "trait": "神秘"
+            }
+          ]
+        },
+        {
+          "titleJa": "アーサーの特効薬",
+          "gold": [
+            {
+              "trait": "勇気",
+              "choice": 1,
+              "optionJa": "思い切って休暇をもらっては？"
+            }
+          ]
+        },
+        {
+          "titleJa": "危険な場所",
+          "gold": [
+            {
+              "trait": "残酷"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "nameJa": "栄光の街",
+      "success": [
+        "威厳",
+        "再生",
+        "夢中"
+      ],
+      "episodes": [
+        {
+          "titleJa": "スポットの思い出（１）",
+          "gold": [
+            {
+              "trait": "幸運"
+            }
+          ]
+        },
+        {
+          "titleJa": "魔法の泉",
+          "gold": [
+            {
+              "trait": "勇気",
+              "choice": 1,
+              "optionJa": "願い事をしてみる。"
+            }
+          ]
+        },
+        {
+          "titleJa": "カインへの印象（２）",
+          "gold": [
+            {
+              "trait": "信頼"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "nameJa": "既知の遺跡",
+      "success": [
+        "愛情",
+        "高貴",
+        "真心"
+      ],
+      "episodes": [
+        {
+          "titleJa": "スポットゆかりの話（２）",
+          "gold": [
+            {
+              "trait": "優雅"
+            }
+          ]
+        },
+        {
+          "titleJa": "中央の国について",
+          "gold": [
+            {
+              "trait": "正義"
+            }
+          ]
+        },
+        {
+          "titleJa": "楽しい場所",
+          "gold": [
+            {
+              "trait": "自然",
+              "choice": 2,
+              "optionJa": "もっと褒める。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "nameJa": "氷の森",
+      "success": [
+        "誠実",
+        "高貴",
+        "夢中"
+      ],
+      "episodes": [
+        {
+          "titleJa": "スポットの人々",
+          "gold": [
+            {
+              "trait": "神聖"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの印象（２）",
+          "gold": [
+            {
+              "trait": "愛情",
+              "choice": 1,
+              "optionJa": "シャイロックを呼んで来ますね！"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの印象（３）",
+          "gold": [
+            {
+              "trait": "神秘"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "nameJa": "氷の街",
+      "success": [
+        "勝利",
+        "幸運",
+        "破天荒"
+      ],
+      "episodes": [
+        {
+          "titleJa": "＜大いなる厄災＞について",
+          "gold": [
+            {
+              "trait": "信頼"
+            }
+          ]
+        },
+        {
+          "titleJa": "ホワイトの評判",
+          "gold": [
+            {
+              "trait": "幸運"
+            }
+          ]
+        },
+        {
+          "titleJa": "ホワイトへの印象（１）",
+          "gold": [
+            {
+              "trait": "勇気",
+              "choice": 1,
+              "optionJa": "どんなときのホワイトが一番好きですか？"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "nameJa": "死の湖",
+      "success": [
+        "勇気",
+        "信頼",
+        "強者"
+      ],
+      "episodes": [
+        {
+          "titleJa": "＜大いなる厄災＞について",
+          "gold": [
+            {
+              "trait": "正義",
+              "choice": 1,
+              "optionJa": "ベテランですね。"
+            }
+          ]
+        },
+        {
+          "titleJa": "ミスラへの印象（３）",
+          "gold": [
+            {
+              "trait": "勝利"
+            }
+          ]
+        },
+        {
+          "titleJa": "ミスラへの印象（４）",
+          "gold": [
+            {
+              "trait": "高貴"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "nameJa": "夢の森",
+      "success": [
+        "信頼",
+        "神秘",
+        "勇敢"
+      ],
+      "episodes": [
+        {
+          "titleJa": "＜大いなる厄災＞について",
+          "gold": [
+            {
+              "trait": "自然"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの思い出（３）",
+          "gold": [
+            {
+              "trait": "残酷",
+              "choice": 3,
+              "optionJa": "わからない。"
+            }
+          ]
+        },
+        {
+          "titleJa": "オーエンへの印象（４）",
+          "gold": [
+            {
+              "trait": "勝利"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "nameJa": "時の洞窟",
+      "success": [
+        "威厳",
+        "残酷",
+        "団結"
+      ],
+      "episodes": [
+        {
+          "titleJa": "北の国について",
+          "gold": [
+            {
+              "trait": "高貴"
+            }
+          ]
+        },
+        {
+          "titleJa": "時を超える声（７）",
+          "gold": [
+            {
+              "trait": "再生"
+            }
+          ]
+        },
+        {
+          "titleJa": "ブラッドリーへの印象（４）",
+          "gold": [
+            {
+              "trait": "誠実",
+              "choice": 3,
+              "optionJa": "初対面の感想でいいので教えてください。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "nameJa": "嵐の谷",
+      "success": [
+        "威厳",
+        "自然",
+        "強者"
+      ],
+      "episodes": [
+        {
+          "titleJa": "スポットゆかりの話（２）",
+          "gold": [
+            {
+              "trait": "神秘",
+              "choice": 2,
+              "optionJa": "精霊を呼べるんですか？"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの思い出（１）",
+          "gold": [
+            {
+              "trait": "幸運"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの名物",
+          "gold": [
+            {
+              "trait": "勇気"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "nameJa": "シャーウッドの森",
+      "success": [
+        "誠実",
+        "優雅",
+        "不屈"
+      ],
+      "episodes": [
+        {
+          "titleJa": "森の番人",
+          "gold": [
+            {
+              "trait": "正義"
+            }
+          ]
+        },
+        {
+          "titleJa": "シノへの印象（２）",
+          "gold": [
+            {
+              "trait": "愛情",
+              "choice": 2,
+              "optionJa": "シノはどんな存在ですか？"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの思い出（３）",
+          "gold": [
+            {
+              "trait": "自然"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "nameJa": "ブランシェット城",
+      "success": [
+        "勝利",
+        "残酷",
+        "勇敢"
+      ],
+      "episodes": [
+        {
+          "titleJa": "泣いた理由",
+          "gold": [
+            {
+              "trait": "神聖"
+            }
+          ]
+        },
+        {
+          "titleJa": "危険な場所",
+          "gold": [
+            {
+              "trait": "信頼",
+              "choice": 1,
+              "optionJa": "危ない場所ですか？"
+            }
+          ]
+        },
+        {
+          "titleJa": "ブレイクタイム（２）",
+          "gold": [
+            {
+              "trait": "優雅"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "nameJa": "雨の街",
+      "success": [
+        "残酷",
+        "神秘",
+        "破天荒"
+      ],
+      "episodes": [
+        {
+          "titleJa": "スポットゆかりの話（１）",
+          "gold": [
+            {
+              "trait": "再生"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの思い出（３）",
+          "gold": [
+            {
+              "trait": "誠実",
+              "choice": 2,
+              "optionJa": "記念日を細かく覚えてくれてそう。"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの印象（２）",
+          "gold": [
+            {
+              "trait": "高貴"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "nameJa": "ベネットの酒場",
+      "success": [
+        "正義",
+        "幸運",
+        "高潔"
+      ],
+      "episodes": [
+        {
+          "titleJa": "ブレイクタイム（１）",
+          "gold": [
+            {
+              "trait": "自然",
+              "choice": 2,
+              "optionJa": "マナーが守れてるかなとか。"
+            }
+          ]
+        },
+        {
+          "titleJa": "友好の証",
+          "gold": [
+            {
+              "trait": "威厳"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットでの発見",
+          "gold": [
+            {
+              "trait": "誠実"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "nameJa": "未開の天文台",
+      "success": [
+        "正義",
+        "愛情",
+        "真心"
+      ],
+      "episodes": [
+        {
+          "titleJa": "危険な場所",
+          "gold": [
+            {
+              "trait": "勇気",
+              "choice": 2,
+              "optionJa": "ちょっと怖いかも。"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットでの発見",
+          "gold": [
+            {
+              "trait": "威厳"
+            }
+          ]
+        },
+        {
+          "titleJa": "楽しい場所",
+          "gold": [
+            {
+              "trait": "優雅"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "nameJa": "泡の街",
+      "success": [
+        "神聖",
+        "勇気",
+        "慎重"
+      ],
+      "episodes": [
+        {
+          "titleJa": "スポットの思い出（２）",
+          "gold": [
+            {
+              "trait": "再生"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットにいた魔法使い",
+          "gold": [
+            {
+              "trait": "優雅"
+            }
+          ]
+        },
+        {
+          "titleJa": "お忍びのクロエ",
+          "gold": [
+            {
+              "trait": "威厳",
+              "choice": 3,
+              "optionJa": "中央の魔法使いっぽくしてみては？"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "nameJa": "豊かの街",
+      "success": [
+        "再生",
+        "神秘",
+        "慎重"
+      ],
+      "episodes": [
+        {
+          "titleJa": "ブレイクタイム（１）",
+          "gold": [
+            {
+              "trait": "愛情"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの印象（３）",
+          "gold": [
+            {
+              "trait": "残酷"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットゆかりの話（３）",
+          "gold": [
+            {
+              "trait": "幸運",
+              "choice": 2,
+              "optionJa": "音楽"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "nameJa": "病の沼",
+      "success": [
+        "勝利",
+        "自然",
+        "不屈"
+      ],
+      "episodes": [
+        {
+          "titleJa": "フィガロへの印象（２）",
+          "gold": [
+            {
+              "trait": "高貴"
+            }
+          ]
+        },
+        {
+          "titleJa": "楽しい場所",
+          "gold": [
+            {
+              "trait": "信頼",
+              "choice": 3,
+              "optionJa": "チャレンジしてみます！"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの印象（２）",
+          "gold": [
+            {
+              "trait": "神聖"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "nameJa": "ティコ湖",
+      "success": [
+        "信頼",
+        "優雅",
+        "団結"
+      ],
+      "episodes": [
+        {
+          "titleJa": "スポットの人々",
+          "gold": [
+            {
+              "trait": "威厳"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットでの発見（１）",
+          "gold": [
+            {
+              "trait": "神秘"
+            }
+          ]
+        },
+        {
+          "titleJa": "ルチルへの印象（４）",
+          "gold": [
+            {
+              "trait": "愛情",
+              "choice": 1,
+              "optionJa": "どんな表情が似ていますか？"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 20,
+      "nameJa": "レイタ山脈",
+      "success": [
+        "神聖",
+        "誠実",
+        "矜持"
+      ],
+      "episodes": [
+        {
+          "titleJa": "ブレイクタイム（１）",
+          "gold": [
+            {
+              "trait": "勝利"
+            }
+          ]
+        },
+        {
+          "titleJa": "危険な場所",
+          "gold": [
+            {
+              "trait": "再生",
+              "choice": 1,
+              "optionJa": "助かりました！"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットの印象（３）",
+          "gold": [
+            {
+              "trait": "優雅"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "nameJa": "雲の街",
+      "success": [
+        "愛情",
+        "再生",
+        "高潔"
+      ],
+      "episodes": [
+        {
+          "titleJa": "スポットゆかりの話（１）",
+          "gold": [
+            {
+              "trait": "正義"
+            }
+          ]
+        },
+        {
+          "titleJa": "スポットでの発見",
+          "gold": [
+            {
+              "trait": "誠実",
+              "choice": 2,
+              "optionJa": "親しき仲にも礼儀ありですよね。"
+            }
+          ]
+        },
+        {
+          "titleJa": "ミチルへの印象（２）",
+          "gold": [
+            {
+              "trait": "幸運"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "nameJa": "魔法舎中庭",
+      "success": [
+        "正義",
+        "優雅",
+        "団結"
+      ],
+      "episodes": [
+        {
+          "titleJa": "オズと魔法舎",
+          "gold": [
+            {
+              "trait": "残酷"
+            }
+          ]
+        },
+        {
+          "titleJa": "レノックスと魔法舎",
+          "gold": [
+            {
+              "trait": "不屈"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "nameJa": "ボルダ島",
+      "success": [
+        "正義",
+        "破天荒"
+      ],
+      "episodes": [
+        {
+          "titleJa": "ミスラと記念日",
+          "gold": [
+            {
+              "trait": "残酷"
+            }
+          ]
+        },
+        {
+          "titleJa": "ミチルと記念日",
+          "gold": [
+            {
+              "trait": "矜持"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "characters": {
+    "Oz": [
+      {
+        "titleJa": "北の国での暮らし",
+        "gold": [
+          {
+            "trait": "威厳",
+            "choice": 1,
+            "optionJa": "食事はどうしていたんですか？"
+          },
+          {
+            "trait": "神秘",
+            "choice": 2,
+            "optionJa": "今の生活と違いますか？"
+          }
+        ]
+      },
+      {
+        "titleJa": "オズの得意な魔法",
+        "gold": [
+          {
+            "trait": "自然"
+          }
+        ]
+      }
+    ],
+    "Arthur": [
+      {
+        "titleJa": "アーサーの職業",
+        "gold": [
+          {
+            "trait": "威厳",
+            "choice": 1,
+            "optionJa": "お城ではどんな仕事をしていますか？"
+          },
+          {
+            "trait": "誠実",
+            "choice": 2,
+            "optionJa": "王子様になって良かったことはありますか？"
+          }
+        ]
+      },
+      {
+        "titleJa": "昔のようなひと時",
+        "gold": [
+          {
+            "trait": "幸運"
+          }
+        ]
+      }
+    ],
+    "Cain": [
+      {
+        "titleJa": "少しだけおとなしく",
+        "gold": [
+          {
+            "trait": "高貴"
+          }
+        ]
+      },
+      {
+        "titleJa": "秘密の計画",
+        "gold": [
+          {
+            "trait": "神聖",
+            "choice": 1,
+            "optionJa": "ポトフがいいと思います。"
+          },
+          {
+            "trait": "愛情",
+            "choice": 2,
+            "optionJa": "全部がいいと思います。"
+          }
+        ]
+      }
+    ],
+    "Riquet": [
+      {
+        "titleJa": "祈りましょう",
+        "gold": [
+          {
+            "trait": "神秘",
+            "choice": 1,
+            "optionJa": "二人とも早起きなんですね"
+          },
+          {
+            "trait": "信頼",
+            "choice": 2,
+            "optionJa": "二人は仲良しですね"
+          }
+        ]
+      },
+      {
+        "titleJa": "シャボン玉飛んだ",
+        "gold": [
+          {
+            "trait": "再生"
+          }
+        ]
+      }
+    ],
+    "Snow": [
+      {
+        "titleJa": "スノウの得意な魔法",
+        "gold": [
+          {
+            "trait": "再生",
+            "choice": 1,
+            "optionJa": "カード"
+          },
+          {
+            "trait": "信頼",
+            "choice": 2,
+            "optionJa": "水晶"
+          }
+        ]
+      },
+      {
+        "titleJa": "可愛いは正義",
+        "gold": [
+          {
+            "trait": "勝利"
+          }
+        ]
+      }
+    ],
+    "White": [
+      {
+        "titleJa": "ホワイトを探せ！",
+        "gold": [
+          {
+            "trait": "誠実",
+            "choice": 1,
+            "optionJa": "すごい魔法ですね！"
+          },
+          {
+            "trait": "優雅",
+            "choice": 2,
+            "optionJa": "便利な魔法ですね！"
+          }
+        ]
+      },
+      {
+        "titleJa": "ホワイト会社",
+        "gold": [
+          {
+            "trait": "正義"
+          }
+        ]
+      }
+    ],
+    "Mithra": [
+      {
+        "titleJa": "のんびり屋さん",
+        "gold": [
+          {
+            "trait": "再生"
+          }
+        ]
+      },
+      {
+        "titleJa": "便利な魔法",
+        "gold": [
+          {
+            "trait": "優雅",
+            "choice": 1,
+            "optionJa": "箒いらずですよね。"
+          },
+          {
+            "trait": "残酷",
+            "choice": 2,
+            "optionJa": "寝坊知らずですよね。"
+          }
+        ]
+      }
+    ],
+    "Owen": [
+      {
+        "titleJa": "オーエンとミスラ",
+        "gold": [
+          {
+            "trait": "幸運",
+            "choice": 1,
+            "optionJa": "どうやって成功したんですか？"
+          },
+          {
+            "trait": "高貴",
+            "choice": 2,
+            "optionJa": "他にもそういう相手はいますか？"
+          }
+        ]
+      },
+      {
+        "titleJa": "オーエンの歌声",
+        "gold": [
+          {
+            "trait": "神聖"
+          }
+        ]
+      }
+    ],
+    "Bradley": [
+      {
+        "titleJa": "手入れもぬかりなく",
+        "gold": [
+          {
+            "trait": "愛情",
+            "choice": 1,
+            "optionJa": "手つきが丁寧だなと思って。"
+          },
+          {
+            "trait": "神聖",
+            "choice": 2,
+            "optionJa": "表情が優しいなと思って。"
+          }
+        ]
+      },
+      {
+        "titleJa": "物々交換の達人",
+        "gold": [
+          {
+            "trait": "幸運"
+          }
+        ]
+      }
+    ],
+    "Faust": [
+      {
+        "titleJa": "師匠と従者",
+        "gold": [
+          {
+            "trait": "正義",
+            "choice": 1,
+            "optionJa": "そうなんですね。"
+          },
+          {
+            "trait": "残酷",
+            "choice": 2,
+            "optionJa": "そうなんですか？"
+          }
+        ]
+      },
+      {
+        "titleJa": "賢者と猫とファウストと",
+        "gold": [
+          {
+            "trait": "勝利"
+          }
+        ]
+      }
+    ],
+    "Shino": [
+      {
+        "titleJa": "シノのマナエリア",
+        "gold": [
+          {
+            "trait": "神秘"
+          }
+        ]
+      },
+      {
+        "titleJa": "シノの家族",
+        "gold": [
+          {
+            "trait": "残酷",
+            "choice": 1,
+            "optionJa": "す、すみません……。"
+          },
+          {
+            "trait": "再生",
+            "choice": 2,
+            "optionJa": "両親もシノを探しているかも。"
+          }
+        ]
+      }
+    ],
+    "Heathcliff": [
+      {
+        "titleJa": "焼き芋を囲んで",
+        "gold": [
+          {
+            "trait": "自然",
+            "choice": 1,
+            "optionJa": "よかったです！"
+          },
+          {
+            "trait": "愛情",
+            "choice": 2,
+            "optionJa": "もう一つ食べますか？"
+          }
+        ]
+      },
+      {
+        "titleJa": "離れられない指先",
+        "gold": [
+          {
+            "trait": "高貴"
+          }
+        ]
+      }
+    ],
+    "Nero": [
+      {
+        "titleJa": "ネロの得意な魔法",
+        "gold": [
+          {
+            "trait": "愛情"
+          }
+        ]
+      },
+      {
+        "titleJa": "お手軽ピッキング",
+        "gold": [
+          {
+            "trait": "優雅",
+            "choice": 1,
+            "optionJa": "直してくれたんですか？"
+          },
+          {
+            "trait": "威厳",
+            "choice": 2,
+            "optionJa": "壊しちゃいましたか？"
+          }
+        ]
+      }
+    ],
+    "Shylock": [
+      {
+        "titleJa": "友人への想い",
+        "gold": [
+          {
+            "trait": "愛情"
+          }
+        ]
+      },
+      {
+        "titleJa": "私とダンスを",
+        "gold": [
+          {
+            "trait": "誠実",
+            "choice": 1,
+            "optionJa": "私には難しそうだな……。"
+          },
+          {
+            "trait": "優雅",
+            "choice": 2,
+            "optionJa": "教えていただけますか？"
+          }
+        ]
+      }
+    ],
+    "Murr": [
+      {
+        "titleJa": "ムルとかくれんぼ",
+        "gold": [
+          {
+            "trait": "勝利"
+          }
+        ]
+      },
+      {
+        "titleJa": "ムルと空のお散歩",
+        "gold": [
+          {
+            "trait": "自然",
+            "choice": 1,
+            "optionJa": "え！？"
+          },
+          {
+            "trait": "信頼",
+            "choice": 2,
+            "optionJa": "準備万端です！"
+          }
+        ]
+      }
+    ],
+    "Chloe": [
+      {
+        "titleJa": "本気の鬼ごっこ",
+        "gold": [
+          {
+            "trait": "勝利"
+          }
+        ]
+      },
+      {
+        "titleJa": "まだまだ慣れない",
+        "gold": [
+          {
+            "trait": "正義",
+            "choice": 1,
+            "optionJa": "可愛いところです！"
+          },
+          {
+            "trait": "誠実",
+            "choice": 2,
+            "optionJa": "かっこいいところです！"
+          }
+        ]
+      }
+    ],
+    "Rustica": [
+      {
+        "titleJa": "秘密の演奏会",
+        "gold": [
+          {
+            "trait": "神聖"
+          }
+        ]
+      },
+      {
+        "titleJa": "感想を話し合おう",
+        "gold": [
+          {
+            "trait": "高貴",
+            "choice": 1,
+            "optionJa": "頂いても良いんですか？"
+          },
+          {
+            "trait": "幸運",
+            "choice": 2,
+            "optionJa": "ありがとうございます！"
+          }
+        ]
+      }
+    ],
+    "Figaro": [
+      {
+        "titleJa": "長い付き合い",
+        "gold": [
+          {
+            "trait": "幸運",
+            "choice": 1,
+            "optionJa": "昔のオズはどんな人でしたか？"
+          },
+          {
+            "trait": "勇気",
+            "choice": 2,
+            "optionJa": "フィガロはずっと一緒に居たんですか？"
+          }
+        ]
+      },
+      {
+        "titleJa": "フィガロの得意な魔法",
+        "gold": [
+          {
+            "trait": "残酷"
+          }
+        ]
+      }
+    ],
+    "Rutile": [
+      {
+        "titleJa": "ルチルの紋章",
+        "gold": [
+          {
+            "trait": "神秘"
+          }
+        ]
+      },
+      {
+        "titleJa": "当てっこゲーム",
+        "gold": [
+          {
+            "trait": "誠実",
+            "choice": 1,
+            "optionJa": "ひとりの時は何をしていますか？"
+          },
+          {
+            "trait": "自然",
+            "choice": 3,
+            "optionJa": "１日のタイムスケジュールは？"
+          }
+        ]
+      },
+      {
+        "titleJa": "スピード狂なルチル",
+        "gold": [
+          {
+            "trait": "高貴"
+          }
+        ]
+      }
+    ],
+    "Lennox": [
+      {
+        "titleJa": "親戚の子供？",
+        "gold": [
+          {
+            "trait": "信頼",
+            "choice": 1,
+            "optionJa": "ルチルの子供の時の思い出は？"
+          },
+          {
+            "trait": "威厳",
+            "choice": 2,
+            "optionJa": "ミチルの子供の時の思い出は？"
+          }
+        ]
+      },
+      {
+        "titleJa": "レノックスの紋章",
+        "gold": [
+          {
+            "trait": "勇気"
+          }
+        ]
+      }
+    ],
+    "Mitile": [
+      {
+        "titleJa": "二人でお出かけ",
+        "gold": [
+          {
+            "trait": "神聖",
+            "choice": 2,
+            "optionJa": "二人は何か買うんですか？"
+          },
+          {
+            "trait": "優雅",
+            "choice": 3,
+            "optionJa": "特に必要ないです"
+          }
+        ]
+      },
+      {
+        "titleJa": "勇気を出して",
+        "gold": [
+          {
+            "trait": "勇気"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -32,7 +32,7 @@ module.exports = async function gold(browser, origin, width) {
     if (!r.ok()) errors.push(r.url());
   });
   page.on('request', (r) => {
-    if (/\/shoot300k\/(solutions|js|lang)\/|card_index/.test(r.url())) errors.push(r.url());
+    if (/\/shoot300k\/(solutions|js|lang)\/|game\.json/.test(r.url())) errors.push(r.url());
   });
   const check = async (name) => {
     const overflow = await page.evaluate(() =>
@@ -352,9 +352,12 @@ module.exports = async function gold(browser, origin, width) {
   assert.equal(await find('#gh-filter span').innerText(), '仅金框编组可用卡');
   assert.equal(await find('#gh-find').getAttribute('placeholder'), '搜索');
   await checkPhoneFont('#gh-find', '12px');
-  assert.equal(await find('.unit:visible').count(), 116);
+  const { plannerData } = await import('../gold/js/cards.mjs');
+  const game = plannerData(require('../public/data/card_index.json'));
+  const eligible = game.cards.filter(c => game.goldTypes[c.a] && game.goldTypes[c.b]);
+  assert.equal(await find('.unit:visible').count(), eligible.length);
   await click('#gh-only');
-  assert.equal(await find('.unit:visible').count(), 838);
+  assert.equal(await find('.unit:visible').count(), game.cards.length);
   await find('#gh-find').fill('Arthur');
   const countArthur = await find('.unit:visible').count();
   assert.ok(countArthur > 0);

@@ -37,12 +37,14 @@ test("the new acquisition rule overrides even a legacy kojo banner", () => {
     assert.equal(cards[765].permanent, false);
 });
 
-test("the compact index contains only playable cards, skill keys and linked silver traits", () => {
+test("the shared index contains playable cards with gold details only on SSRs", () => {
     const keys = new Set(Object.keys(Solver.presets[0]));
     const fields = ["attribute", "permanent", "rarity", "series", "skills", "tags", "title"];
-    assert.deepEqual(Object.keys(index).sort(), ["cards", "traits"]);
+    assert.deepEqual(Object.keys(index).sort(), ["cardCount", "cards", "goldTypes", "specialNames", "traits", "wiki"]);
     for (const [id, card] of Object.entries(cards)) {
-        assert.deepEqual(Object.keys(card).sort(), fields, id);
+        const extra = card.rarity === 4 ? ["gold75", "gold100", "name", "skillText"] : [];
+        if (card.pinkSilver && card.rarity === 4) extra.push("pinkSilver");
+        assert.deepEqual(Object.keys(card).sort(), fields.concat(extra).sort(), id);
         assert.ok([3, 4].includes(card.rarity), id);
         assert.equal(card.skills.length, 2, id);
         for (const key of card.skills) assert.ok(keys.has(key), id + " " + key);

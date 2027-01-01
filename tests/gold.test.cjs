@@ -3,15 +3,35 @@ const { test, before } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const data = require('../gold/game.json');
+const index = require('../public/data/card_index.json');
+let data;
 const box = (ids, lv = 75) => Object.fromEntries(ids.map((i) => [i, lv]));
 let rules, createContext, golden, mixed, io;
 before(async () => {
   rules = await import('../gold/js/rules.mjs');
-  createContext = (opts) => rules.createContext(data, opts);
+  const { plannerData } = await import('../gold/js/cards.mjs');
+  data = plannerData(index);
+  // Freeze the loan pool for exact historical combination counts only.
+  const baseline = { ...data, cards: data.cards.filter(c => c.id <= 1647) };
+  createContext = (opts) => rules.createContext(baseline, opts);
   ({ golden } = await import('../gold/js/golden.mjs'));
   mixed = await import('../gold/js/mixed.mjs');
   io = (await import('../gold/js/inventory.mjs')).inventory(data);
+});
+
+test('every playable ID imports from the shared index, including levels for new SSRs', () => {
+  const all = Object.keys(index.cards).map(Number);
+  const ssr = all.filter(id => index.cards[id].rarity === 4);
+  const levels = '95:' + ssr.join(',');
+  const { next, order } = io.parse(all.join(','), levels);
+  assert.deepEqual(io.format(next, order), { ids: all.join(','), levels });
+  const ctx = rules.createContext(data, { box: next });
+  assert.deepEqual(ctx.cards.map(c => c.id), ssr);
+  for (const c of ctx.cards) {
+    const src = index.cards[c.id];
+    assert.equal(c.gold, !!(index.goldTypes[src.gold75] && index.goldTypes[src.gold100]));
+    assert.deepEqual(c.skills.map(s => s[0]), src.skills);
+  }
 });
 
 test('old ID list stays round-trippable, including non-SSRs, with independent level replacement', () => {
@@ -47,7 +67,7 @@ test('Chinese import errors distinguish unknown, unowned and non-SSR cards', asy
   assert.match(preview.text, /等级变更 2 张.*其中 1 张回到 Lv\.75/);
 });
 
-test('TSV card, growth order, silver and skill regressions', () => {
+test('card, growth order, silver and skill regressions', () => {
   const ctx = createContext({});
   assert.ok(ctx.cards.length >= 838);
   assert.equal(ctx.cards.filter((c) => c.id <= 1647 && c.gold).length, 116);
@@ -196,7 +216,7 @@ test('budget, shortage, alternative plans, maximum-level same-card loans and sco
   assert.ok(mixed.compareMixed('fees', true)({ ...a, singles: 1, pairs: 7 }, { ...b, singles: 2, pairs: 6 }) > 0);
 });
 
-test('TSV map names and both fixed Rutile rewards survive import', () => {
+test('map names and both fixed Rutile rewards survive import', () => {
   const { maps, characters } = data.wiki;
   assert.equal(maps.find((m) => m.id === 20).nameJa, 'レイタ山脈');
   const city = maps.find((m) => m.id === 21);

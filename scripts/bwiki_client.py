@@ -158,6 +158,23 @@ class Client:
             if page:
                 yield page
 
+    def card_sources(self, numbers):
+        """Read Japanese skill text from the card templates in small batches."""
+        numbers = list(numbers)
+        for i in range(0, len(numbers), 20):
+            batch = {f"Card {n}": n for n in numbers[i:i + 20]}
+            payload = self._api(action="query", prop="revisions", rvprop="content",
+                                rvslots="main", titles="|".join(batch))
+            for page in payload["query"].get("pages", []):
+                try:
+                    n = batch.pop(page["title"])
+                    source = page["revisions"][0]["slots"]["main"]["content"]
+                except (KeyError, IndexError, TypeError) as exc:
+                    raise BWikiError("Missing card template or revision") from exc
+                yield n, source
+            if batch:
+                raise BWikiError(f"Missing card templates: {list(batch)}")
+
     def imageinfo(self, names):
         """Resolve original PNG metadata in batches of up to 50 file titles."""
         names = list(dict.fromkeys(_filename(name) for name in names))

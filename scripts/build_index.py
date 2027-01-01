@@ -7,6 +7,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import calc
+from build_gold_index import enrich, validate
 from skill_index import validate_skills
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -135,7 +136,7 @@ def main():
     parser.add_argument("--with-solutions", action="store_true",
                         help="also generate the fallback solution table and BWiki chunks")
     parser.add_argument("--preview", type=int, nargs="?", const=8000, metavar="PORT",
-                        help="build with solutions and serve a local preview (default port 8000)")
+                        help="build both sites and serve a local preview (default port 8000)")
     args = parser.parse_args()
     data = ROOT / DATA
     index = build_index(data)
@@ -145,6 +146,8 @@ def main():
         groups = list(calc.enumerate_groups(*inputs))
         calc.write_solutions(ROOT / "solutions", groups)
         print(f"{len(groups)} groups, {sum(len(g['a']) for g in groups)} solutions")
+    enrich(index)
+    validate(index)
     write_index(data, index)
     print(f"Built {len(index['cards'])} cards and {len(index['traits'])} silver traits")
     if args.preview is not None:
