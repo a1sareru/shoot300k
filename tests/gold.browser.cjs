@@ -131,7 +131,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.equal(await find('#how-title').innerText(), '帮助');
   assert.equal(await find('#guide-tabs [role=tab]').count(), 5);
   assert.doesNotMatch(await find('#guide-panel-start').innerText(), /日文翻译/);
-  assert.equal(await find('#guide-panel-start dt').first().innerText(), '使用前请注意');
+  assert.equal(await find('#guide-panel-start dt').first().innerText(), '使用须知');
   const notice = find('#guide-panel-start dd').first();
   assert.match(await notice.innerText(), /试运行.*人工整理.*仅供参考/);
   assert.equal(await notice.locator('li').count(), 2);
@@ -175,7 +175,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('#guide-again').innerText(), /右上角/);
   await check('guide');
   const zhComparison = await checkComparison('zh');
-  assert.match(zhComparison, /双色银.*各集齐 7 种/);
+  assert.match(zhComparison, /双色银.*每色 7 种.*308,400/);
   assert.match(zhComparison, /黄色.*7 种.*蓝色.*4 种.*红色和紫色各 2 种.*334,500.*285,500/);
   assert.match(zhComparison, /技能.*不如双色银稳定/);
   await contact.scrollIntoViewIfNeeded();
@@ -196,8 +196,8 @@ module.exports = async function gold(browser, origin, width) {
   await page.keyboard.press('ArrowRight');
   assert.ok(await find('#guide-panel-cards').isVisible());
   assert.match(await find('#guide-panel-cards').innerText(), /只使用 SSR/);
-  assert.match(await find('#guide-panel-cards .guide-warning').innerText(), /未标等级的 SSR 都会回到 Lv\.75/);
-  assert.match(await find('.guide-batch strong').innerText(), /已选但未显示的卡也会一起修改/);
+  assert.match(await find('#guide-panel-cards .guide-warning').innerText(), /未标等级的 SSR 重置为 Lv\.75/);
+  assert.match(await find('.guide-batch strong').innerText(), /已选但未显示的卡片也在修改范围内/);
   assert.match(await find('.guide-batch').innerText(), /应用等级或退出批量调整后，勾选会清空/);
   assert.deepEqual(await find('#guide-panel-cards a').allTextContents(), ['站内版 ↗', 'BWiki版 ↗']);
   assert.deepEqual(await find('#guide-panel-cards a').evaluateAll((links) => links.map((a) => a.href)), [
@@ -226,7 +226,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('#guide-panel-teams').innerText(), /任选 2 种.*排在.*任选 3 种/);
   assert.match(await find('#guide-panel-teams strong.guide-warning').innerText(), /未计入育成时补的金特性/);
   assert.deepEqual(await find('.guide-pair').allTextContents(), ['優雅', '★自然＋勇気', '★自然＋残酷', '勇気＋残酷']);
-  assert.match(await find('#guide-panel-teams').innerText(), /Lv\.75 和 Lv\.100.*其中一个是粉色.*不能入队/);
+  assert.match(await find('#guide-panel-teams').innerText(), /Lv\.75 和 Lv\.100.*任一为粉色.*不能入队/);
   assert.equal(await find('.guide-traits .token').count(), 6);
   await find('.guide-ranking').scrollIntoViewIfNeeded();
   await check('ranking');
