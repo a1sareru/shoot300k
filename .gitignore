@@ -11,3 +11,4 @@ __pycache__/
 node_modules/
 
 /public/data/card_index.json
+/_site/

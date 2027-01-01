@@ -1,0 +1,787 @@
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+
+module.exports = async function gold(browser, origin, width) {
+  const mobile = width < 690;
+  const page = await browser.newPage({
+    locale: 'zh-CN',
+    colorScheme: width === 820 ? 'dark' : 'light',
+    viewport: { width, height: 920 },
+    hasTouch: mobile,
+    isMobile: mobile,
+  });
+  const errors = [];
+  const find = (s) => page.locator(s),
+    click = (s) => find(s).first().click();
+  async function checkPhoneFont(selector, expected) {
+    if (!mobile) return;
+    const field = find(selector).first();
+    const size = () => field.evaluate(el => getComputedStyle(el).fontSize);
+    assert.equal(await size(), expected, selector);
+    await field.focus();
+    assert.equal(await size(), expected, selector + ' focused');
+    await field.blur();
+  }
+  page.setDefaultTimeout(6000);
+  page.on('pageerror', (e) => {
+    console.error(e);
+    errors.push(e.message);
+  });
+  page.on('response', (r) => {
+    if (!r.ok()) errors.push(r.url());
+  });
+  page.on('request', (r) => {
+    if (/\/shoot300k\/(solutions|js|lang)\/|card_index/.test(r.url())) errors.push(r.url());
+  });
+  const check = async (name) => {
+    const overflow = await page.evaluate(() =>
+      [
+        ...document.querySelectorAll(
+          'html,body,.gold,header,.entry-row,.adjust,.roster,.cardname,.ep,.group,summary,.unit,button,.bar',
+        ),
+      ]
+        .filter((el) => el.clientWidth && el.scrollWidth > el.clientWidth + 2)
+        .slice(0, 4)
+        .map((el) => [el.id || el.className, el.scrollWidth, el.clientWidth]),
+    );
+    assert.deepEqual(overflow, [], width + ' ' + name + ' ' + JSON.stringify(overflow));
+    const panel = find('.choices:visible');
+    if (await panel.count()) {
+      const area = await panel.boundingBox();
+      const loan = await find('#loan-options').boundingBox();
+      assert.ok(loan.y >= area.y + area.height, name + ' friend controls should follow the panel');
+    }
+    if (process.env.GOLD_SHOTS)
+      await page.screenshot({
+        path: path.join(process.env.GOLD_SHOTS, 'gold-' + width + '-' + name + '.png'),
+        fullPage: true,
+      });
+  };
+  async function run() {
+    await click('#gh-run');
+    await find('#gh-result').waitFor();
+    await find('#cancel').waitFor({ state: 'hidden' });
+  }
+  async function apply(ids, levels) {
+    await find('#gh-out').fill(ids);
+    if (levels !== undefined) await find('#gh-levels').fill(levels);
+    await click('#gh-apply');
+  }
+  async function checkGuideLabels(locale) {
+    // Compare the help with live controls, including labels with icons.
+    const pairs = [
+      ['start', '[data-view="pick"]'],
+      ['start', '[data-view="calc"]'],
+      ['start', '[data-pane="pure"] b'],
+      ['start', '[data-pane="mixed"] b'],
+      ['cards', 'label[for="gh-out"]'],
+      ['cards', '#gh-free span'],
+      ['cards', '#gh-all'],
+      ['cards', '#gh-review'],
+      ['cards', '[data-editor="own"]'],
+      ['cards', '[data-editor="tier"]'],
+      ['cards', '[data-editor="batch"]'],
+      ['teams', '#pure-options .cost > span'],
+      ['start', '#gh-apply'],
+      ['start', '[data-copy="gh-out"]'],
+      ['start', '[data-copy="gh-levels"]'],
+      ['cards', '#budget-label'],
+      ['cards', '#gh-filter span'],
+      ['cards', '#gh-undo span'],
+      ['cards', '.brushes .hint'],
+      ['cards', 'label[for="gh-levels"]'],
+      ['skills', '[data-sort="skill"]'],
+    ];
+    for (const [panel, selector] of pairs) {
+      const label = (await find(selector).textContent()).trim();
+      const guide = await find('#guide-panel-' + panel).textContent();
+      assert.ok(label && guide.includes(label), locale + ' ' + panel + ' / ' + selector + ' / ' + label);
+    }
+  }
+  await page.goto(origin + '/shoot300k/gold/');
+  await find('#gh-run').waitFor();
+  assert.equal(await find('#gh-out').inputValue(), '');
+  assert.match(await find('#scope').innerText(), /Lv\.75 和 Lv\.100.*都必须属于恒常五色/);
+  assert.match(await find('#scope').innerText(), /只计恒常五色的金特性.*Lv\.100/);
+  assert.equal(await find('#forget').count(), 0);
+  assert.equal(await find('#how-title').innerText(), '帮助');
+  assert.equal(await find('#guide-tabs [role=tab]').count(), 5);
+  assert.doesNotMatch(await find('#guide-panel-start').innerText(), /日文翻译/);
+  assert.equal(await find('#guide-panel-start dt').first().innerText(), '使用前请注意');
+  const notice = find('#guide-panel-start dd').first();
+  assert.match(await notice.innerText(), /试运行.*人工整理.*仅供参考/);
+  assert.equal(await notice.locator('li').count(), 2);
+  assert.match(await notice.locator('strong').innerText(), /使用金花前.*卡牌特性和解锁等级.*自行决定/);
+  assert.match(await notice.innerText(), /电脑或平板/);
+  assert.equal(await find('[data-view="pick"]').innerText(), '持有卡确认');
+  assert.equal(await find('#guide-panel-start dt').nth(2).innerText(), '持有卡确认');
+  assert.equal(await find('[data-pane="pure"] b').innerText(), '金框编组');
+  const contact = find('#guide-panel-start dd:last-child .guide-contact');
+  assert.match(await contact.innerText(), /^Contact/);
+  assert.equal(await contact.locator('a').getAttribute('href'), 'mailto:a1sareru@outlook.jp');
+  assert.equal(await contact.evaluate((el) => getComputedStyle(el).borderTopWidth), '1px');
+  assert.equal(await notice.evaluate((el) => getComputedStyle(el).color),
+    width === 820 ? 'rgb(238, 176, 172)' : 'rgb(147, 71, 71)');
+  assert.equal(await find('#gh-notice').innerText(), '本工具由个人制作，与官方无关。');
+  assert.match(await find('#guide-again').innerText(), /右上角/);
+  await check('guide');
+  await contact.scrollIntoViewIfNeeded();
+  await check('contact');
+  if (width === 320) {
+    await page.setViewportSize({ width, height: 568 });
+    await click('#guide-tab-skills');
+    await find('#guide-panel-skills').evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    assert.ok(await find('#guide-panel-skills').evaluate((el) => el.scrollTop > 0));
+    const foot = await find('.guide-foot').boundingBox();
+    assert.ok(foot.y + foot.height <= 568);
+    await click('#guide-tab-start');
+    await find('#guide-tab-start').focus();
+    await page.setViewportSize({ width, height: 920 });
+  }
+  await page.keyboard.press('ArrowRight');
+  assert.ok(await find('#guide-panel-cards').isVisible());
+  assert.match(await find('#guide-panel-cards').innerText(), /只使用 SSR/);
+  assert.match(await find('#guide-panel-cards .guide-warning').innerText(), /未列出的 SSR 都会回到 Lv\.75/);
+  assert.match(await find('.guide-batch strong').innerText(), /已选但未显示的卡也会一起修改/);
+  assert.match(await find('.guide-batch').innerText(), /应用等级或退出批量调整后，勾选会清空/);
+  assert.deepEqual(await find('#guide-panel-cards a').allTextContents(), ['站内版 ↗', 'BWiki版 ↗']);
+  assert.deepEqual(await find('#guide-panel-cards a').evaluateAll((links) => links.map((a) => a.href)), [
+    'https://a1sareru.github.io/shoot300k/',
+    'https://wiki.biligame.com/mahoyaku/Shoot300k',
+  ]);
+  await click('#guide-tab-points');
+  const scoreRows = async () => find('#guide-panel-points .guide-scores').evaluateAll((tables) =>
+    tables.map((table) => Array.from(table.rows, (row) => Array.from(row.cells, (cell) => cell.textContent))),
+  );
+  const scores = await scoreRows();
+  assert.equal(await find('#guide-panel-points dt').first().innerText(), '特性分 ＝ 本体分 ＋ 组合分');
+  for (const table of scores.slice(1))
+    assert.deepEqual(table[0], ['种数', '单条组合分', '累计组合分', '累计本体分']);
+  assert.deepEqual(scores[0].slice(1), [['银特性', '600', '600'], ['金特性', '1,000', '1,000']]);
+  assert.deepEqual(scores[1].at(-1), ['7', '3,000', '150,000', '4,200']);
+  assert.deepEqual(scores[2].at(-1), ['5', '7,500', '37,500', '5,000']);
+  assert.deepEqual(await find('#guide-panel-points .token').allTextContents(), ['正義', '自然', '信頼']);
+  await check('points');
+  await find('.guide-cross').scrollIntoViewIfNeeded();
+  await check('points-cross');
+  await click('#guide-tab-teams');
+  const resultLabels = ['仅靠卡牌达到 35 万', '需要在育成时获得的金特性'];
+  for (const label of resultLabels)
+    for (const panel of ['teams', 'skills'])
+      assert.ok((await find('#guide-panel-' + panel).textContent()).includes('「' + label + '」'));
+  assert.match(await find('#guide-panel-teams').innerText(), /14 种银特性就有 308,400 分/);
+  assert.match(await find('#guide-panel-teams strong.guide-warning').innerText(), /仅包含卡牌特性的得分/);
+  assert.deepEqual(await find('.guide-pair').allTextContents(), ['優雅', '★自然＋勇気', '★自然＋残酷', '勇気＋残酷']);
+  assert.match(await find('#guide-panel-teams').innerText(), /Lv\.75 和 Lv\.100.*其中一个是粉色.*不能入队/);
+  assert.equal(await find('.guide-traits .token').count(), 6);
+  await find('.guide-traits').scrollIntoViewIfNeeded();
+  await check('teams');
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await find('#gh-guide').waitFor();
+  await click('#guide-skip');
+  await click('#gh-close');
+  assert.equal(await find('#gh-run').innerText(), '计算');
+  assert.equal(await find('#gh-out').getAttribute('placeholder'), '粘贴持有卡号');
+  assert.match(await find('#cache-note').innerText(), /分别复制卡号和等级/);
+  await checkPhoneFont('#gh-out', '13px');
+  await checkPhoneFont('#gh-levels', '13px');
+  await checkPhoneFont('#threshold', '13px');
+  if (mobile) {
+    const modes = await find('.panes').boundingBox();
+    assert.ok(modes.width < width * 0.75 && Math.abs(modes.x + modes.width / 2 - width / 2) < 2);
+    assert.equal(await find('[data-choose=map]').innerText(), '育成地点(1)');
+    assert.equal(await find('[data-choose=people]').innerText(), '育成角色(12)');
+  }
+  await check('start');
+  const foot = await find('#gh-credit').boundingBox();
+  assert.ok(Math.abs(foot.y + foot.height - 920) < 3);
+  if (!mobile) {
+    await find('#castle-info').hover();
+  } else await find('#castle-info').tap();
+  assert.ok(await find('#castle-tip').isVisible());
+  await check('castle');
+  await page.keyboard.press('Escape');
+  await click('[data-choose=people]');
+  assert.equal(await find('#gh-people input:checked').count(), 12);
+  assert.ok(await find('#gh-people [data-option=Arthur]').isChecked());
+  assert.equal(await find('[data-act=done]').count(), 0);
+  await click('#gh-people [data-option=Arthur]');
+  assert.equal(await find('#gh-people input:checked').count(), 11);
+  if (mobile) assert.equal(await find('[data-choose=people]').innerText(), '育成角色(11)');
+  assert.ok(await find('#castle-info').isHidden());
+  await click('#gh-people [data-act=clear]');
+  assert.equal(await find('#gh-people input:checked').count(), 0);
+  await click('#gh-people [data-act=default]');
+  assert.equal(await find('#gh-people input:checked').count(), 12);
+  assert.ok(await find('#castle-info').isVisible());
+  await click('[data-choose=people]');
+  await page.evaluate(() => {
+    const key = 'shoot300k.gold.v1';
+    const state = JSON.parse(localStorage.getItem(key));
+    state.people = []; // The prior version only persisted the preset flag.
+    localStorage.setItem(key, JSON.stringify(state));
+  });
+  await page.reload();
+  await find('#gh-run').waitFor();
+  await page.evaluate(() => localStorage.setItem('cardInput', '42'));
+  await click('#gh-lang');
+  await click('[data-locale=ja]');
+  assert.equal(await find('[data-view=pick]').innerText(), '所持カードチェッカー');
+  assert.equal(await find('#gh-lang').getAttribute('aria-label'), '言語を変更。現在の言語は日本語です。');
+  if (mobile) {
+    assert.equal(await find('[data-choose=map]').innerText(), 'スポット(1)');
+    assert.equal(await find('[data-choose=people]').innerText(), '育成キャラ(12)');
+    assert.ok((await find('#gh-conditions').boundingBox()).height < 35);
+  }
+  assert.equal(await find('[data-choose=scoring]').getAttribute('aria-label'), 'スキル評価 OFF');
+  await click('[data-choose=scoring]');
+  assert.ok(await find('#gh-useweights').isVisible());
+  assert.ok(!(await find('#gh-useweights').isChecked()));
+  assert.equal(await find('#gh-wlabel').innerText(), 'スキル評価を使う');
+  await check('scoring-off-ja');
+  await click('#gh-wlabel span');
+  assert.equal(await find('[data-choose=scoring]').getAttribute('aria-label'), 'スキル評価 ON');
+  await check('scoring-on-ja');
+  await click('#gh-useweights');
+  await click('[data-choose=scoring]');
+  await click('[data-choose=people]');
+  assert.equal(await find('#gh-people input:checked').count(), 12);
+  if (!mobile) await find('#gh-people [data-act=default]').hover();
+  await check('preset-ja');
+  await click('[data-choose=people]');
+  assert.ok(await find('#gh-people').isHidden());
+  assert.match(await find('#scope').innerText(), /Lv\.75とLv\.100.*どちらも恒常の5色/);
+  assert.match(await find('#scope').innerText(), /ピンク以外の金枠特性.*Lv\.100.*フレンド枠/);
+  await click('#gh-run');
+  assert.match(await find('#status').innerText(), /金枠編成に使えるSSRをあと4枚/);
+  await check('shortage-ja');
+  await click('#gh-lang');
+  await click('[data-locale=zh]');
+  await apply('84，560,893,1071,4,84');
+  assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4');
+  await run();
+  assert.match(await find('#stats').innerText(), /21 队/);
+  assert.match(await find('.group>summary').first().innerText(), /969,000/);
+  const parts = find('.score-parts').first().locator('span');
+  assert.deepEqual(await parts.allTextContents(), ['本体分 18,000', ' · 异色组合分 900,000', ' · 同色组合分 51,000']);
+  assert.ok(await parts.evaluateAll(items => items.every(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)));
+  assert.ok(await find('.group[open] .option').count());
+  assert.doesNotMatch(await find('.group[open] .option').first().innerText(), /^[①②③]/);
+  await check('pure');
+  await click('#gh-lang');
+  await click('[data-locale=ja]');
+  assert.match(await find('.group[open] > summary').innerText(), /フレンド枠 Lv\.100/);
+  assert.equal(await find('#pages button:last-child').getAttribute('aria-label'), '次のページへ');
+  assert.match(await find('#pages label').innerText(), /組目から表示/);
+  await find('#pages input').fill('3');
+  await find('#pages input').press('Enter');
+  await find('#cancel').waitFor({ state: 'hidden' });
+  assert.match(await find('#pages .hint').innerText(), /^3–/);
+  await click('#pages button:first-child');
+  await find('#cancel').waitFor({ state: 'hidden' });
+  await check('pure-ja');
+  await click('#gh-lang');
+  await click('[data-locale=zh]');
+  await click('#gh-pricing');
+  await find('#cancel').waitFor({ state: 'hidden' });
+  assert.equal(await find('[data-rank=fees]').textContent(), '金花升序');
+  await click('[data-rank=fees]');
+  await find('#cancel').waitFor({ state: 'hidden' });
+  assert.match(await find('#stats').innerText(), /金花目录/);
+  await click('#gh-pricing');
+  await find('#cancel').waitFor({ state: 'hidden' });
+  await click('#pages button:last-child');
+  await find('.group').first().waitFor();
+  await find('#cancel').waitFor({ state: 'hidden' });
+  assert.equal(await find('.group').count(), 1);
+  await click('#stats button');
+  await click('#directory button');
+  await find('#cancel').waitFor({ state: 'hidden' });
+  await click('#gh-conditions [data-choose=must]');
+  assert.match(await find('#must-note').innerText(), /包含全部所选卡牌/);
+  assert.equal(await find('#must-unowned').innerText(), '未持有');
+  assert.doesNotMatch(await find('#must-items').innerText(), /好友卡|未持有/);
+  assert.equal(await find('[data-must="84"]').getAttribute('aria-describedby'), null);
+  assert.equal(await find('[data-must="12"]').getAttribute('aria-describedby'), 'must-unowned');
+  const unownedCard = find('#must-items label:has([data-must="12"])');
+  assert.equal(await unownedCard.locator('.unowned-mark').count(), 1);
+  assert.equal(await find('#must-items label:has([data-must="84"]) .unowned-mark').count(), 0);
+  assert.equal(await unownedCard.locator('img').evaluate((img) => getComputedStyle(img).opacity), '1');
+  await click('#gh-lang');
+  await click('[data-locale=ja]');
+  assert.equal(await find('#must-unowned').innerText(), '未所持');
+  assert.doesNotMatch(await find('#must-items').innerText(), /フレンド枠|未所持/);
+  await check('must-ja');
+  await click('#gh-lang');
+  await click('[data-locale=zh]');
+  await checkPhoneFont('#must-search', '12px');
+  await find('#must-search').fill('＃ １２');
+  await click('[data-must="12"]');
+  assert.match(await find('[data-choose=must]').getAttribute('aria-label'), /已指定 1 张/);
+  await find('#must-search').fill('');
+  await click('[data-must="42"]');
+  assert.equal(await find('[data-must="42"]').isChecked(), false);
+  assert.match(await find('#must-note').innerText(), /最多指定 1 张未持有/);
+  for (const id of [84, 560, 893, 1071]) await click('[data-must="' + id + '"]');
+  await click('[data-must="42"]');
+  assert.match(await find('#must-note').innerText(), /最多指定 5 张/);
+  assert.equal(await find('[data-must]:checked').count(), 5);
+  await click('#gh-borrow');
+  assert.equal(await find('[data-must]').count(), 4);
+  assert.equal(await find('[data-must]:checked').count(), 4);
+  assert.ok(await find('#must-unowned').isHidden());
+  assert.match(await find('#must-update').innerText(), /已取消指定/);
+  await click('#gh-borrow');
+  assert.ok(!(await find('[data-must="12"]').isChecked()));
+  await click('#must-clear');
+  await find('#must-search').fill('＃ １２');
+  await click('[data-must="12"]');
+  await check('must');
+  await page.keyboard.press('Escape');
+  assert.equal(await find('[data-choose=must]').getAttribute('aria-expanded'), 'false');
+  await run();
+  assert.match(await find('.group>summary').first().innerText(), /969,000/);
+  await click('[data-view=pick]');
+  assert.equal(await find('#gh-num').textContent(), '已选 4 张');
+  assert.equal(await find('#gh-filter span').innerText(), '仅金框编组可用卡');
+  assert.equal(await find('#gh-find').getAttribute('placeholder'), '搜索');
+  await checkPhoneFont('#gh-find', '12px');
+  assert.equal(await find('.unit:visible').count(), 116);
+  await click('#gh-only');
+  assert.equal(await find('.unit:visible').count(), 838);
+  await find('#gh-find').fill('Arthur');
+  const countArthur = await find('.unit:visible').count();
+  assert.ok(countArthur > 0);
+  await find('#gh-find').fill('アーサー');
+  assert.equal(await find('.unit:visible').count(), countArthur);
+  await find('#gh-find').fill('ｱｰｻｰ');
+  assert.equal(await find('.unit:visible').count(), countArthur);
+  await find('#gh-find').fill('＃ １０７１');
+  assert.equal(await find('.unit:visible').count(), 1);
+  assert.ok(await find('[data-id="1071"]').isVisible());
+  await find('#gh-find').fill('亚瑟');
+  assert.equal(await find('.unit:visible').count(), 0);
+  await find('#gh-find').fill('');
+  assert.match(await find('[data-id="84"] .pic b').innerText(), /✓ Lv\.75/);
+  await check('picker');
+  await click('#gh-lang');
+  await click('[data-locale=ja]');
+  assert.match(await find('#old-site').innerText(), /30万編成ツールへ/);
+  await click('[data-editor=tier]');
+  assert.equal(await find('#edit-tip').innerText(), 'カードを選ぶたびにLv.＋5（Lv.100の次はLv.75）');
+  await click('[data-id="84"]');
+  assert.equal(await find('#gh-levels').inputValue(), '80:84');
+  await click('#gh-undo');
+  await check('tier-ja');
+  await click('[data-editor=batch]');
+  assert.match(await find('#edit-tip').innerText(), /変更後のレベル/);
+  await click('[data-id="84"]');
+  await click('#gh-lv-filter');
+  if (!mobile) assert.ok((await find('[data-tier="80"]').boundingBox()).width <= 56);
+  await check('batch-ja');
+  await click('#gh-help');
+  await checkGuideLabels('ja');
+  assert.equal(await find('.guide-undo path').getAttribute('d'), await find('#gh-undo path').getAttribute('d'));
+  await click('#gh-close');
+  await click('#gh-lv-filter');
+  await click('#gh-none');
+  await click('#gh-lang');
+  await click('[data-locale=zh]');
+  await click('[data-editor=batch]');
+  assert.match(await find('#batch-count').innerText(), /本批已选 0 张/);
+  await find('#gh-find').fill('Shylock');
+  await click('[data-id="84"]');
+  await find('#gh-find').fill('カイン');
+  assert.equal(await find('#batch-outside').innerText(), '其中 1 张未显示');
+  assert.ok(await find('#gh-all').isEnabled());
+  await click('#gh-all');
+  assert.ok(await find('#gh-all').isDisabled());
+  assert.equal(await find('#batch-count').innerText(), '本批已选 2 张');
+  await check('batch');
+  await click('#gh-help');
+  await checkGuideLabels('zh');
+  await click('#gh-close');
+  await click('#gh-review');
+  assert.equal(await find('.unit:visible').count(), 2);
+  assert.equal(await find('.unit.marked:visible').count(), 2);
+  await click('#gh-review');
+  assert.equal(await find('#gh-find').inputValue(), 'カイン');
+  await click('#gh-lv-filter');
+  await click('[data-filter-lv="100"]');
+  assert.equal(await find('.unit:visible').count(), 0);
+  assert.equal(await find('#batch-outside').innerText(), '其中 2 张未显示');
+  await click('#gh-lv-filter');
+  await click('#gh-only');
+  await click('[data-tier="85"]');
+  assert.equal(await find('#batch-count').innerText(), '本批已选 0 张');
+  assert.equal(await find('#gh-levels').inputValue(), '85:84,560');
+  await click('#gh-undo');
+  assert.equal(await find('#gh-levels').inputValue(), '');
+  await click('#gh-only');
+  await click('#gh-all');
+  await find('#gh-find').fill('Chloe');
+  await click('#gh-none');
+  assert.ok(await find('[data-tier="90"]').isDisabled());
+  await find('#gh-find').fill('');
+  await click('#gh-all');
+  await click('[data-tier="90"]');
+  await click('[data-view=calc]');
+  assert.equal(await find('#gh-levels').inputValue(), '90:84,560,893,1071');
+  await click('#gh-undo');
+  await click('[data-pane=mixed]');
+  assert.match(await find('#scope').innerText(), /不计入铜框和无框特性/);
+  assert.ok(await find('#gh-free-check').isChecked());
+  assert.ok(await find('#budget').isDisabled());
+  assert.ok(await find('#budget').isHidden());
+  assert.equal(await find('#budget').getAttribute('type'), 'number');
+  assert.match(await find('#gh-loan').innerText(), /好友卡 Lv\./);
+  if (mobile) {
+    const sort = await find('#mixed-options .seg').boundingBox();
+    assert.ok(sort.width < width * 0.85 && Math.abs(sort.x + sort.width / 2 - width / 2) < 2);
+  }
+  assert.match(await find('[data-choose=people]').innerText(), mobile ? /育成角色\(0\)/ : /不限/);
+  assert.ok(await find('#castle-info').isHidden());
+  await apply('114,449,1475,1644,4', '100：114');
+  await run();
+  assert.match(await find('#gh-cases').innerText(), /352,500/);
+  assert.doesNotMatch(await find('#gh-cases').textContent(), /\[object /);
+  assert.equal(await find('.group[open] .skill').count(), 10);
+  assert.ok(await find('.group[open] .source-star').first().isVisible());
+  assert.match(await find('#sources-key').innerText(), /育成金特性来源/);
+  assert.match(await find('.group[open]>summary .flower').first().innerText(), /金花 × 5/);
+  await check('mixed');
+  await click('.group[open] .skill');
+  assert.match(await find('.effect').innerText(), /Lv.5/);
+  assert.match(await find('.effect .skill-full').innerText(), /「.+」/);
+  await click('#gh-cases .compare-btn');
+  assert.equal(await find('#gh-pinned .roster').count(), 5);
+  await click('#gh-return');
+  await click('#gh-free-check');
+  await find('#budget').fill('0');
+  if (mobile) {
+    await click('[data-step=up]');
+    assert.equal(await find('#budget').inputValue(), '1');
+    await click('[data-step=down]');
+    assert.equal(await find('#budget').inputValue(), '0');
+  } else {
+    assert.ok(await find('[data-step=up]').isHidden());
+  }
+  await find('#budget').press('ArrowUp');
+  assert.equal(await find('#budget').inputValue(), '1');
+  await find('#budget').press('ArrowDown');
+  await find('#budget').press('ArrowDown');
+  assert.equal(await find('#budget').inputValue(), '0');
+  await page.reload();
+  await find('#gh-run').waitFor();
+  assert.ok(!(await find('#gh-free-check').isChecked()));
+  assert.equal(await find('#budget').inputValue(), '0');
+  assert.ok(await find('#budget').isVisible());
+  await run();
+  assert.match(await find('#advice').innerText(), /金花 × 5/);
+  const sections = await find('#stats .seg button').allTextContents();
+  assert.equal(sections.length, resultLabels.length);
+  for (const [i, label] of resultLabels.entries()) assert.ok(sections[i].startsWith(label));
+  assert.match(await find('.group[open] .coverage').innerText(), /单独达标 4 种.*两两搭配共 28 组，全部达标/s);
+  assert.match(await find('.group[open] .external > .token-row').first().innerText(), /以下 4 种中，拿到任意 1 种就能达到 35 万/);
+  await check('external');
+  await click('#gh-lang');
+  await click('[data-locale=ja]');
+  assert.match(await find('#scope').innerText(), /金枠特性と銀枠特性/);
+  assert.match(await find('.group[open]>summary').innerText(), /スコア329,500/);
+  assert.match(await find('.group[open] .coverage').innerText(), /35万達成条件.*1種類で達成：4通り.*2種類で達成：全28通り/);
+  assert.match(await find('.group[open] .external > .token-row').first().innerText(), /^次の4種類のうち、どの1種類を取っても35万/);
+  assert.match(await find('#sources-key').innerText(), /スポットエピ/);
+  assert.doesNotMatch(await find('#gh-result').innerText(), /金特性|銀特性|育成時の|\d点|育成先|[①②③]/);
+  assert.match(await find('#advice').innerText(), /^現在の条件では、カードだけでの最高スコアは329,500です。\s*あと/);
+  await check('external-ja');
+  const example = find('.group > summary').filter({ hasText: '2種類で達成：18通り／全28通り' }).first();
+  await example.click();
+  assert.equal(await find('.group[open] .external .more > .tagset').count(), 18);
+  assert.match(await find('.group[open] .external').innerText(), /7種類のうち、どの3種類を取っても35万（カードの特性と重複する1種類を除く）/);
+  await check('pairs-ja');
+  await apply('114,449,1475,1644,4', '100:114,449');
+  await run();
+  await click('#stats .seg button:last-child');
+  await find('#cancel').waitFor({ state: 'hidden' });
+  assert.match(await find('.group[open]>summary').innerText(), /スコア341,000/);
+  assert.equal(await find('.group[open] .coverage').innerText(), '金枠特性8種類のうち、どの1種類を取っても35万');
+  assert.equal(await find('.group[open] .external > .token-row').count(), 1);
+  assert.equal(await find('.group[open] .external > .token-row .token').count(), 8);
+  await check('any-ja');
+  await apply('114,449,1475,1644,4', '100:114');
+  await run();
+  await click('#gh-lang');
+  await click('[data-locale=zh]');
+  await click('[data-choose=skills]');
+  await check('skills');
+  const rule = (group) => find('[data-sfilter=' + group + ']');
+  const skill = (group, key) => find('#skill-items-' + group + ' [data-skill-key="' + key + '"]');
+  const summary = (group) => find('[data-rule=' + group + '] .skill-summary');
+  assert.equal(await find('#skill-groups [role=switch]').count(), 0);
+  assert.ok(!(await rule('all').isChecked()));
+  assert.ok(!(await rule('some').isChecked()));
+  await rule('all').check();
+  await skill('all', '休息-1').check();
+  const chosen = await summary('all').innerText();
+  assert.ok(chosen);
+  await click('[data-fold-skills=all]');
+  assert.ok(await find('#skill-items-all').isHidden());
+  assert.equal(await summary('all').innerText(), chosen);
+  await rule('some').check();
+  await skill('some', '体力-1').check();
+  assert.match(await find('[data-choose=skills]').getAttribute('aria-label'), /2$/);
+  await check('skills-some');
+  assert.ok(await find('[data-rule=some] .cost + [data-clear-skills=some]').isVisible());
+  assert.ok((await find('[data-clear-skills=some]').boundingBox()).height < 24);
+  await rule('all').uncheck();
+  assert.ok(await summary('all').isHidden());
+  assert.equal(await summary('all').textContent(), '');
+  assert.match(await find('[data-choose=skills]').getAttribute('aria-label'), /1$/);
+  await rule('all').check();
+  assert.ok(await skill('all', '休息-1').isChecked());
+  assert.ok(await skill('some', '体力-1').isChecked());
+  await click('[data-clear-skills=some]');
+  assert.ok(!(await skill('some', '体力-1').isChecked()));
+  assert.ok(await find('[data-clear-skills=some]').isDisabled());
+  assert.ok(await skill('all', '休息-1').isChecked());
+  await rule('some').uncheck();
+  await click('[data-fold-skills=all]');
+  assert.ok(await find('[data-choose=must]').isHidden());
+  await click('#skill-help');
+  assert.ok(await find('#guide-panel-skills').isVisible());
+  assert.equal(await find('.skill-definition').count(), 16);
+  await click('#gh-close');
+  await click('[data-choose=scoring]');
+  assert.ok(await find('#skill-groups').isHidden());
+  assert.ok(await find('#gh-useweights').isVisible());
+  assert.ok(!(await find('#gh-useweights').isChecked()));
+  assert.ok(await find('[data-sort=skill]').isDisabled());
+  assert.equal(await find('#gh-skitems input').count(), 0);
+  assert.ok(await find('#score-reset').isHidden());
+  await click('#gh-useweights');
+  assert.ok(await find('[data-sort=skill]').isEnabled());
+  await click('[data-sort=skill]');
+  assert.ok(await find('#gh-useweights').isChecked());
+  assert.ok(await find('#score-reset').isVisible());
+  assert.equal(await find('#gh-skitems input').count(), 16);
+  await check('scoring');
+  await click('#gh-free-check');
+  await run();
+  assert.match(await find('#gh-cases').innerText(), /技能评分/);
+  await click('[data-choose=map]');
+  await check('map');
+  await click('#gh-map [data-act=clear]');
+  if (mobile) assert.equal(await find('[data-choose=map]').innerText(), '育成地点(0)');
+  await click('#gh-map [data-option="1"]');
+  await click('[data-choose=people]');
+  await click('#gh-people [data-act=clear]');
+  await click('[data-option="Rutile"]');
+  await run();
+  assert.match(await find('#gh-cases').innerText(), /オズの爪痕/);
+  await click('#gh-lang');
+  await click('[data-locale=ja]');
+  assert.match(await find('#gh-help').textContent(), /ヘルプ必読/);
+  assert.equal(await find('#gh-notice').innerText(), '本ツールは個人制作であり、公式とは一切関係ありません。');
+  assert.doesNotMatch(await find('#gh-notice').innerText(), /不自然|日本語/);
+  assert.match(await find('#budget-label').innerText(), /使える金花/);
+  await check('ja');
+  await click('[data-choose=scoring]');
+  await find('#gh-skitems input[type=number]').first().fill('37');
+  await click('[data-choose=skills]');
+  await rule('some').check();
+  await skill('some', '体力-1').check();
+  if (mobile) {
+    assert.equal(await find('[data-choose=people]').innerText(), '育成キャラ(1)');
+    assert.ok((await find('#gh-conditions').boundingBox()).height < 35);
+  }
+  await check('groups-ja');
+  await click('[data-fold-skills=some]');
+  await check('folded-ja');
+  await rule('some').uncheck();
+  await check('paused-ja');
+  await click('#gh-loan');
+  await click('#gh-borrow');
+  await click('[data-view=pick]');
+  await click('#gh-number');
+  await click('[data-view=calc]');
+  await click('[data-pane=pure]');
+  await find('#threshold').fill('81.5');
+  await click('[data-rank=fees]');
+  if (await find('#gh-skills').isHidden()) await click('[data-choose=skills]');
+  await rule('all').check();
+  await skill('all', '属性-3').check();
+  await click('[data-pane=mixed]');
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('shoot300k.gold.v1')));
+  assert.deepEqual(before.map, [1]);
+  assert.deepEqual(before.mixedPeople, ['Rutile']);
+  assert.equal(before.castlePreset, true);
+  assert.equal(before.people.length, 12);
+  assert.deepEqual(before.must, []);
+  assert.deepEqual(before.filters.mixed.all, ['休息-1']);
+  assert.deepEqual(before.filters.mixed.some, ['体力-1']);
+  assert.deepEqual(before.filters.mixed.enabled, { all: true, some: false });
+  assert.deepEqual(before.filters.mixed.expanded, { all: false, some: false });
+  assert.deepEqual(before.filters.pure.all, ['属性-3']);
+  assert.equal(before.filters.mixed.weight['体力-1'], 37);
+  assert.equal(before.filters.mixed.weighted, true);
+  assert.equal(before.filters.pure.weighted, false);
+  assert.equal(before.budget, '0');
+  assert.equal(before.sort, 'skill');
+  assert.equal(before.goldOnly, false);
+  assert.equal(before.loanLevel, 75);
+  assert.equal(before.numbers, true);
+  assert.equal(before.allowLoan, false);
+  assert.equal(before.threshold, '81.5');
+  assert.equal(before.rank, 'fees');
+  assert.equal(before.fees, true);
+  await find('#gh-levels').fill('85:449'); // Unapplied input should not replace the inventory.
+  await page.reload();
+  await find('#gh-run').waitFor();
+  assert.ok(await find('#gh-guide').isHidden());
+  assert.equal(await find('#gh-out').inputValue(), '114,449,1475,1644,4');
+  assert.equal(await find('#gh-levels').inputValue(), '100:114');
+  assert.match(await find('#cache-note').innerText(), /消える/);
+  assert.ok(await find('#gh-free-check').isChecked());
+  assert.ok(await find('#gh-loan').isDisabled());
+  assert.match(await find('#gh-loan').innerText(), /75/);
+  assert.equal(await find('#gh-skitems input[type=number]').first().inputValue(), '37');
+  assert.ok(await find('#gh-useweights').isChecked());
+  await click('#gh-useweights');
+  await page.reload();
+  await find('#gh-run').waitFor();
+  assert.equal(await find('[data-choose=scoring]').getAttribute('aria-label'), 'スキル評価 OFF');
+  assert.ok(await find('[data-sort=skill]').isDisabled());
+  assert.equal(await find('[data-sort=fees]').getAttribute('aria-pressed'), 'true');
+  await click('[data-choose=scoring]');
+  assert.ok(!(await find('#gh-useweights').isChecked()));
+  await click('#gh-useweights');
+  assert.equal(await find('#gh-skitems input[type=number]').first().inputValue(), '37');
+  await click('[data-sort=skill]');
+  await click('[data-choose=skills]');
+  assert.ok(await find('#score-reset').isHidden());
+  assert.ok(await rule('all').isChecked());
+  assert.ok(await find('#skill-items-all').isHidden());
+  assert.equal(await summary('all').innerText(), '休む');
+  assert.ok(await summary('some').isHidden());
+  await rule('some').check();
+  assert.ok(await skill('some', '体力-1').isChecked());
+  await rule('some').uncheck();
+  await click('[data-pane=pure]');
+  assert.equal(await find('#threshold').inputValue(), '81.5');
+  assert.equal(await find('[data-rank=fees]').getAttribute('aria-pressed'), 'true');
+  assert.ok(await skill('all', '属性-3').isChecked());
+  await click('[data-choose=must]');
+  assert.equal(await find('[data-must="12"]').count(), 0);
+  await click('[data-choose=must]');
+  await click('[data-pane=mixed]');
+  assert.deepEqual(await page.evaluate(() => JSON.parse(localStorage.getItem('shoot300k.gold.v1'))), before);
+  await click('#gh-borrow');
+  assert.equal(await page.evaluate(() => localStorage.getItem('cardInput')), '42');
+  await find('#gh-levels').fill('80:4');
+  assert.ok(await find('#gh-apply').isDisabled());
+  assert.match(await find('#gh-report').innerText(), /4はSSRではありません/);
+  await find('#gh-levels').fill('80:84');
+  assert.match(await find('#gh-report').innerText(), /84が「所持カードの番号」にありません/);
+  await find('#gh-levels').fill('80:114;95:114');
+  assert.match(await find('#gh-report').innerText(), /複数のレベル/);
+  await find('#gh-levels').fill('79:114');
+  assert.match(await find('#gh-report').innerText(), /75・80・85・90・95・100.*80:1075,90;95:893;100:114/);
+  await find('#gh-levels').fill('85:449');
+  assert.match(await find('#gh-report').innerText(), /1枚がLv.75に戻ります/);
+  await click('#gh-back');
+  await click('#gh-help');
+  assert.match(await find('#gh-guide').innerText(), /グランヴェル城/);
+  assert.equal(await find('#how-title').innerText(), 'ヘルプ');
+  assert.ok(await find('#guide-skip').isChecked());
+  await check('guide-ja');
+  assert.match(await notice.innerText(), /PC・タブレット/);
+  assert.match(await contact.innerText(), /Contact/);
+  await contact.scrollIntoViewIfNeeded();
+  await check('contact-ja');
+  assert.deepEqual((await find('#guide-panel-start dt').allTextContents()).slice(0, 3),
+    ['ご利用の前に', 'モードを選ぶ', '所持カードをチェック']);
+  assert.equal(await notice.locator('li').count(), 2);
+  assert.match(await notice.innerText(), /^現在β版のため/);
+  assert.equal(await notice.locator('strong').innerText(), '金花の使用等は、ご自身の判断と責任でお願いいたします。');
+  assert.doesNotMatch(await notice.innerText(), /非公式|休憩|手作業/);
+  assert.match(await find('#guide-panel-start').innerText(), /初期値はLv\.75/);
+  assert.match(await find('#guide-panel-start').innerText(), /「編成を探す」の「所持カードの番号」/);
+  assert.match(await find('#guide-panel-start').innerText(), /おすすめ\(お城\)/);
+  await click('#guide-tab-cards');
+  assert.equal(await find('#guide-panel-cards a').count(), 1);
+  assert.match(await find('#guide-panel-cards a').innerText(), /スコア30万を目指す編成ツール/);
+  assert.match(await find('#guide-panel-cards').innerText(), /レベル\(まとめて\)/);
+  assert.match(await find('.guide-batch strong').innerText(), /非表示のカードも変更の対象/);
+  assert.match(await find('.guide-batch').innerText(), /選択は解除されます/);
+  assert.match(await find('#guide-panel-cards strong.guide-warning').innerText(), /記載のないSSRはすべてLv\.75に戻ります/);
+  await check('cards-ja');
+  await click('#guide-tab-teams');
+  assert.match(await find('#guide-panel-teams strong.guide-warning').innerText(), /追加する前の値/);
+  assert.match(await find('#guide-panel-teams').innerText(), /Lv\.75とLv\.100.*どちらか一方でもピンク.*使えません/);
+  assert.match(await find('#guide-panel-teams').innerText(), /14種類の銀枠特性だけでスコアは308,400/);
+  assert.deepEqual(await find('.guide-pair').allTextContents(), ['優雅', '★自然＋勇気', '★自然＋残酷', '勇気＋残酷']);
+  assert.equal(await find('.guide-pair .person').count(), 1);
+  assert.equal(await find('.guide-pair .success').count(), 2);
+  assert.equal(await find('.guide-pair .spot').count(), 4);
+  await find('.guide-requirements').evaluate(el => el.scrollIntoView({ block: 'center' }));
+  await check('teams-ja');
+  await click('#guide-tab-skills');
+  assert.match(await find('#guide-panel-skills').innerText(), /スキル評価/);
+  assert.equal(await find('#guide-panel-skills ol li').count(), 3);
+  await check('skills-ja');
+  await click('#guide-tab-points');
+  assert.match(await find('#guide-panel-points').innerText(), /恒常の5色/);
+  assert.match(await find('#guide-panel-points summary').first().innerText(), /ボーナス計算例/);
+  const jaScores = await scoreRows();
+  for (const i of [1, 2]) assert.deepEqual(jaScores[i].slice(1), scores[i].slice(1));
+  await check('points-ja');
+  await click('#guide-skip');
+  await click('#gh-close');
+  await page.reload();
+  await find('#gh-guide').waitFor();
+  assert.equal(await find('#gh-levels').inputValue(), '100:114');
+  await click('#gh-close');
+  // Simulate a cache from the two-list editor, including a duplicate selection.
+  await page.evaluate(() => {
+    const key = 'shoot300k.gold.v1';
+    const old = JSON.parse(localStorage.getItem(key));
+    Object.assign(old.filters.mixed, { all: ['休息-1'], some: ['休息-1', '体力-1'], tab: 'some' });
+    Object.assign(old.filters.pure, { all: ['属性-3'], some: [], tab: 'some' });
+    for (const f of Object.values(old.filters)) {
+      delete f.enabled;
+      delete f.expanded;
+    }
+    old.allowLoan = false;
+    old.must = [12];
+    localStorage.setItem(key, JSON.stringify(old));
+  });
+  await page.reload();
+  await click('#gh-close');
+  const migrated = await page.evaluate(() => JSON.parse(localStorage.getItem('shoot300k.gold.v1')));
+  assert.deepEqual(migrated.must, []);
+  assert.deepEqual(migrated.filters.pure.enabled, { all: true, some: false });
+  assert.deepEqual(migrated.filters.mixed.all, ['休息-1']);
+  assert.deepEqual(migrated.filters.mixed.some, ['休息-1', '体力-1']);
+  assert.deepEqual(migrated.filters.mixed.enabled, { all: true, some: true });
+  assert.equal(migrated.levels, '100:114');
+  await click('#gh-borrow');
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw Error('unavailable');
+    };
+  });
+  await click('#gh-help');
+  await click('#guide-skip');
+  assert.ok(await find('#guide-warning').isVisible());
+  assert.ok(!(await find('#guide-skip').isChecked()));
+  await click('#gh-close');
+  await click('#gh-loan');
+  assert.match(await find('#cache-note').innerText(), /保存できません/);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log('Planner ' + width + 'px passed');
+};

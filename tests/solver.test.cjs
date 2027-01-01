@@ -4,8 +4,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
-const Solver = require("../js/solver.js");
-const generateGroups = require("../js/generate.js");
+const Solver = require("../classic/js/solver.js");
+const generateGroups = require("../classic/js/generate.js");
 const {cards, traits} = require("../public/data/card_index.json");
 
 const dir = process.env.SOLUTIONS_DIR || path.join(__dirname, "../solutions");

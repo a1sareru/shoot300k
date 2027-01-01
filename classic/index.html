@@ -14,10 +14,10 @@
   <link rel="shortcut icon" href="static/favicon.ico">
   <link rel="manifest" href="site.webmanifest">
   <!-- CSS -->
-  <link rel="stylesheet" href="css/openmoji-color-awesome.css?v=0.3">
-  <link rel="stylesheet" href="css/style.css?v=0.3">
-  <link rel="stylesheet" href="css/picker.css?v=0.3">
-  <link rel="stylesheet" href="css/calculator.css?v=0.3">
+  <link rel="stylesheet" href="css/openmoji-color-awesome.css?v=dev">
+  <link rel="stylesheet" href="css/style.css?v=dev">
+  <link rel="stylesheet" href="css/picker.css?v=dev">
+  <link rel="stylesheet" href="css/calculator.css?v=dev">
 </head>
 
 <body>
@@ -46,6 +46,12 @@
 
   <!-- Page sections -->
   <div class="container">
+    <!-- Trial announcement shared by all three tabs. -->
+    <a class="gold-announcement" href="./gold/" target="_blank" rel="noopener">
+      <span class="full" data-i18n="top.gold-announcement"></span>
+      <span class="short" data-i18n="top.gold-short"></span>
+      <span class="destination"><span data-i18n="top.gold-external"></span> <span aria-hidden="true">↗</span></span>
+    </a>
     <!-- Top -->
     <div id="topPage" class="tab-content">
       <div class="home-tools">
@@ -55,6 +61,11 @@
       </div>
       <hr>
       <div data-i18n="top.top-info">
+      </div>
+      <div class="gold-invite">
+        <svg aria-hidden="true" focusable="false"><rect x="1" y="1" rx="8"/></svg>
+        <span data-i18n="top.gold-intro"></span>
+        <a href="./gold/" target="_blank" rel="noopener"><span data-i18n="top.gold">高分配队</span> ↗</a>
       </div>
       <h2 data-i18n="top.h2-usage"></h2>
       <ul data-i18n="top.h2-usage-content"></ul>
@@ -371,10 +382,21 @@
           <!-- Keep the original ID for older scripts and use a textarea so the list stays editable. -->
           <textarea id="selected-ids" data-label="ui.input" class="string-input-area" rows="2" data-i18n="input.placeholder"></textarea>
           <p id="card-manager-error" class="error-text" style="display: none;"></p>
+          <div class="picker-search">
+            <label>
+              <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                <circle cx="8" cy="8" r="5.7"/><path d="M12 12l5 5"/>
+              </svg>
+              <input id="picker-search" type="search" aria-controls="card-list" autocomplete="off" spellcheck="false"
+                data-i18n="cardmanager.search" data-label="cardmanager.search" disabled>
+            </label>
+            <span id="picker-count" role="status"></span>
+          </div>
         </div>
       </div>
       <!-- Scrollable card list -->
       <div class="selectCards-scrollable">
+        <p id="picker-empty" data-i18n="cardmanager.empty" hidden></p>
         <div id="card-list">loading...</div>
       </div>
     </div>
@@ -578,15 +600,15 @@
   <script data-goatcounter="https://krkr.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 
-<script src="js/themeToggle.js?v=0.3" defer></script>
-<script src="js/utils.js?v=0.3" defer></script>
-<script src="js/navigation.js?v=0.3" defer></script>
-<script src="js/lastUpdate.js?v=0.3" defer></script>
-<script src="js/cardManager.js?v=0.3" defer></script>
-<script src="js/solver.js?v=0.3" defer></script>
-<script src="js/results.js?v=0.3" defer></script>
-<script src="js/calc.js?v=0.3" defer></script>
-<script src="js/i18n.js?v=0.3" defer></script>
+<script src="js/themeToggle.js?v=dev" defer></script>
+<script src="js/utils.js?v=dev" defer></script>
+<script src="js/navigation.js?v=dev" defer></script>
+<script src="js/lastUpdate.js?v=dev" defer></script>
+<script src="js/cardManager.js?v=dev" defer></script>
+<script src="js/solver.js?v=dev" defer></script>
+<script src="js/results.js?v=dev" defer></script>
+<script src="js/calc.js?v=dev" defer></script>
+<script src="js/i18n.js?v=dev" defer></script>
 <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 
 </html>

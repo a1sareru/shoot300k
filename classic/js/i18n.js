@@ -29,7 +29,7 @@ function translatePage() {
 
 function getDictionary(lang) {
     if (!dictionaries.has(lang)) {
-        dictionaries.set(lang, fetchJSON("lang/" + lang + ".json").catch(error => {
+        dictionaries.set(lang, fetchJSON("lang/" + lang + ".json?v=dev").catch(error => {
             dictionaries.delete(lang);
             throw error;
         }));

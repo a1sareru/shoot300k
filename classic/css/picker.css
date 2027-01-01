@@ -1,5 +1,55 @@
-#card-list.ssr-only .silver-border {
+#card-list .card[hidden] {
     display: none;
+}
+
+.picker-search {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    max-width: 600px;
+    margin-top: 6px;
+    font-size: 0.875rem;
+    color: var(--text-color);
+}
+
+.picker-search label {
+    display: flex;
+    align-items: center;
+    flex: 1;
+    min-width: 0;
+    border: 1px solid var(--select-ids-border);
+    background: var(--select-ids-bg);
+    border-radius: 5px;
+    padding: 0 8px;
+}
+
+.picker-search svg {
+    color: var(--highlight-main);
+    flex: none;
+}
+
+#picker-search {
+    width: 100%;
+    min-width: 0;
+    padding: 6px;
+    border: 0;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+}
+
+#picker-search::placeholder {
+    color: var(--h5-text);
+}
+
+#picker-count {
+    font-variant-numeric: tabular-nums;
+}
+
+#picker-empty {
+    text-align: center;
+    margin: 1rem;
+    font-size: 0.875rem;
 }
 
 #card-list .picker-toggle {
@@ -57,6 +107,15 @@
 }
 
 @media screen and (max-width: 600px) {
+    #picker-search {
+        font-size: 16px;
+    }
+
+    #picker-search::placeholder,
+    #picker-count {
+        font-size: 0.8rem;
+    }
+
     #selectCards button:not(.picker-toggle) {
         min-height: 2rem;
         padding: 0.25rem 0.5rem;

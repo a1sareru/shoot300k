@@ -5,14 +5,14 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const Solver = require("../js/solver.js");
+const Solver = require("../classic/js/solver.js");
 const index = require("../public/data/card_index.json");
 const {cards, traits} = index;
-const indexURL = "public/data/card_index.json?v=0.3";
+const indexURL = "public/data/card_index.json?v=dev";
 
 function runtime(fetch) {
     const context = vm.createContext({fetch, Solver, getI18n: key => key});
-    vm.runInContext(fs.readFileSync(path.join(__dirname, "../js/utils.js"), "utf8"), context);
+    vm.runInContext(fs.readFileSync(path.join(__dirname, "../classic/js/utils.js"), "utf8"), context);
     return context;
 }
 
@@ -147,5 +147,5 @@ test("a worker failure during solving replays pending queries against one backup
     assert.equal((await second).total, 0);
     assert.equal((await solve(owned, {})).total, 1);
     assert.equal(stopped, 1);
-    assert.deepEqual(log, [indexURL, "solutions/full_solution.json"]);
+    assert.deepEqual(log, [indexURL, "solutions/full_solution.json?v=dev"]);
 });

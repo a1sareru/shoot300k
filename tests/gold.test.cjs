@@ -1,0 +1,329 @@
+'use strict';
+const { test, before } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const data = require('../gold/game.json');
+const box = (ids, lv = 75) => Object.fromEntries(ids.map((i) => [i, lv]));
+let rules, createContext, golden, mixed, io;
+before(async () => {
+  rules = await import('../gold/js/rules.mjs');
+  createContext = (opts) => rules.createContext(data, opts);
+  ({ golden } = await import('../gold/js/golden.mjs'));
+  mixed = await import('../gold/js/mixed.mjs');
+  io = (await import('../gold/js/inventory.mjs')).inventory(data);
+});
+
+test('old ID list stays round-trippable, including non-SSRs, with independent level replacement', () => {
+  const first = io.parse('84，560,893,1071,1027,1646,129,4,84', '80：84、893；95:1071;80:84');
+  const strings = io.format(first.next, first.order);
+  assert.deepEqual(strings, { ids: '84,560,893,1071,1027,1646,129,4', levels: '80:84,893;95:1071' });
+  const context = vm.createContext({ document: { addEventListener() {} } });
+  vm.runInContext(fs.readFileSync(require.resolve('../classic/js/utils.js'), 'utf8'), context);
+  assert.deepEqual([...context.parseOwned(strings.ids)], first.order);
+  const changed = io.parse('4,84,560,1,2,6', undefined, first.next);
+  assert.deepEqual(changed.next, { 4: null, 84: 80, 560: 75, 1: null, 2: null, 6: 75 });
+  assert.equal(io.parse('84', '', changed.next).next[84], 75);
+  assert.equal(io.parse('84,90', '90:84').next[90], 75);
+  for (const bad of ['80:4', '80:6', '80:84;90:84', '79:84', '100:', '80:84,', '100::84'])
+    assert.throws(() => io.parse('4,84', bad));
+  for (const bad of ['1,,6', '3.4', '-4', '0', '99999999', '']) assert.throws(() => io.parse(bad, '85:84'));
+});
+
+test('Chinese import errors distinguish unknown, unowned and non-SSR cards', async () => {
+  const {translate} = await import('../gold/js/i18n.mjs');
+  const tr = (key, params) => translate(require('../gold/lang/zh.json'), key, params);
+  for (const [ids, levels, reason] of [
+    ['84,,4', '', /缺少卡号/],
+    ['８４', '', /半角数字/],
+    ['999999', '', /999999.*持有卡号/],
+    ['84', '80:999999', /999999.*等级栏/],
+    ['84', '80:90', /持有卡号.*没有 90 号卡/],
+    ['84,4', '80:4', /4 号卡不是 SSR/],
+    ['84', '80:84;95:84', /84 号卡指定了多个等级/],
+    ['84', '79:84', /79:84.*75、80、85、90、95、100.*80:1075,90;95:893;100:114/],
+  ]) assert.throws(() => io.parse(ids, levels, {}, tr), reason);
+  const preview = io.parse('84,90', '85:90', {84: 100, 90: 75}, tr);
+  assert.match(preview.text, /等级变更 2 张.*其中 1 张回到 Lv\.75/);
+});
+
+test('TSV card, growth order, silver and skill regressions', () => {
+  const ctx = createContext({});
+  assert.ok(ctx.cards.length >= 838);
+  assert.equal(ctx.cards.filter((c) => c.id <= 1647 && c.gold).length, 116);
+  for (const i of [382, 383, 384]) assert.equal(ctx.byId[i].gold, false);
+  for (const i of [1027, 1033, 1589, 1594, 1642, 1646]) assert.equal(ctx.byId[i].gold, true);
+  assert.deepEqual(ctx.byId[1552].tags, ['33', '180', '346']);
+  assert.deepEqual(ctx.byId[1553].tags, ['7', '185', '335']);
+  for (const [id, name] of [
+    [1552, '真心'],
+    [1553, '威厳'],
+    [829, '真心'],
+  ])
+    assert.equal(data.goldTypes[ctx.byId[id].b][1], name);
+  assert.equal(data.specialNames[ctx.byId[1042].a], '紅焔');
+  assert.equal(ctx.byId[552].skills[0][0], '事件发生率-2');
+  assert.equal(ctx.byId[1521].skills[1][0], '事件发生率-1');
+  assert.match(ctx.byId[1521].skills[1][1], /キャラエピソード発生率が\+60%/);
+  assert.deepEqual(rules.sameGold.slice(3), [1500, 9000, 37500]);
+  assert.deepEqual(rules.sameSilver.slice(3), [1000, 5500, 19500, 57000, 150000]);
+  assert.equal(rules.score(15), 13000);
+  assert.equal(rules.score(31), 42500);
+  assert.equal(rules.score(1 | (1 << 5) | (1 << 10)), 5000);
+});
+
+test('GoldenHelper default, paging, representative cards and exact threshold', () => {
+  const ctx = createContext({ box: box([84, 560, 893, 1071]) });
+  const r = golden(ctx);
+  assert.deepEqual(r.meta.directory, [
+    { value: 969000, count: 18, start: 0 },
+    { value: 968000, count: 3, start: 18 },
+  ]);
+  const first = r.page(0, 1)[0];
+  assert.equal(first.loan, 12);
+  assert.equal(ctx.paths[first.index].target, '誠実');
+  assert.deepEqual(first.parts, { base: 18000, cross: 900000, same: 51000, total: 969000 });
+  assert.equal(r.page(16, 20).length, 5);
+  assert.equal(golden(createContext({ box: ctx.box, threshold: 969000 })).meta.total, 18);
+  assert.equal(golden(createContext({ box: ctx.box, threshold: 969001 })).meta.total, 0);
+  assert.equal(golden(createContext({ box: ctx.box, allowLoan: false })).meta.total, 0);
+  for (const [ids, n] of [
+    [[6, 12, 18, 24], 0],
+    [[84, 560, 893, 1071, 1075], 104],
+    [[84, 560, 893, 1071, 1027, 1646, 129, 4], 45],
+  ]) {
+    assert.equal(golden(createContext({ box: box(ids) })).meta.total, n);
+  }
+});
+
+test('required equivalent card, guest level and independent skill conditions', () => {
+  const cfg = { box: box([84, 560, 893, 1071]), must: [66], threshold: 0 };
+  const r = golden(createContext(cfg));
+  assert.equal(r.meta.total, 1);
+  assert.equal(r.page(0, 1)[0].loan, 66);
+  assert.equal(golden(createContext({ ...cfg, must: [66, 18] })).meta.total, 0);
+  const filter = { all: ['特性-2'], some: ['属性-1', '体力-1'], weighted: true, weight: { '特性-2': 3 } };
+  const row = golden(createContext({ ...cfg, filter })).page(0, 1)[0];
+  assert.ok(row.weight >= 3);
+  assert.equal(golden(createContext({ ...cfg, filter: { ...filter, some: ['体力-1'] } })).meta.total, 0);
+  assert.equal(golden(createContext({ ...cfg, filter: { all: ['特性-2', '属性-1'] } })).meta.total, 1);
+  assert.equal(golden(createContext({ ...cfg, filter: { some: [] } })).meta.total, 1);
+  const oz = { box: box([30, 114, 378, 381]), must: [827], maps: [1], people: ['Rutile'] };
+  assert.equal(golden(createContext(oz)).page(0, 1)[0].score, 1144500);
+  assert.ok(golden(createContext({ ...oz, loanLevel: 75 })).page(0, 1)[0].score < 1144500);
+});
+
+test('gold costs skip a duplicate Lv.100 unlock and use the selected route', () => {
+  const cfg = {
+    box: box([84, 381, 560, 893, 1071], 95),
+    people: ['Arthur'],
+    threshold: 800000,
+    fees: true,
+    allowLoan: false,
+    rank: 'fees',
+  };
+  const r = golden(createContext(cfg)),
+    p = r.page(0, 1)[0];
+  assert.equal(p.score, 813500);
+  assert.equal(p.fee, 4);
+  assert.deepEqual(p.upgrades, [84, 381, 893, 1071]);
+  assert.equal(r.meta.directory[0].value, 4);
+});
+
+test('one route at a time, original Japanese option numbers, and guaranteed subsets', () => {
+  const opts = { box: { 114: 100, 449: 75, 1475: 75, 1644: 75 } };
+  for (const [options, one, two] of [
+    [{}, 4, 28],
+    [{ people: ['Arthur'] }, 3, 24],
+    [{ maps: [1], people: ['Rutile'] }, 4, 32],
+  ]) {
+    const ctx = createContext({ ...opts, ...options });
+    const p = mixed.plans(ctx, [114, 449, 1475, 1644, 1075]).find((p) => !p.fee);
+    assert.equal(p.score, 329500);
+    const route = mixed.routeEvaluator(ctx)(p);
+    assert.equal(route.singles, one);
+    assert.equal(route.pairs, two);
+    const tags = ctx.paths[route.index].tags;
+    const details = mixed.externalDetails(ctx, { ...p, ...route });
+    assert.equal(details.singles.length, one);
+    let largestFailure = 0;
+    for (let mask = 0; mask < 1 << tags.length; mask++) {
+      const extras = tags.filter((t, i) => mask & (1 << i) && !(p.mask & ctx.bits[t]));
+      if (p.flat + rules.score(extras.reduce((m, t) => m | ctx.bits[t], p.mask)) < 350000)
+        largestFailure = Math.max(largestFailure, extras.length);
+    }
+    assert.equal(details.any, largestFailure + 1);
+    if (!options.people) assert.equal(details.any, 2);
+    if (options.maps) {
+      assert.equal(ctx.paths.length, 2);
+      assert.deepEqual(
+        ctx.paths.map((path) => path.events.find((e) => e.kind === 'person' && e.choice).choice),
+        [1, 3],
+      );
+      for (const path of ctx.paths) {
+        assert.ok(path.events.some((e) => e.title === 'スポットにいた魔法使い' && e.optionJa === 'やめておく'));
+        assert.ok(path.events.some((e) => e.trait === '神秘'));
+        assert.equal(path.events.filter((e) => e.kind === 'person' && e.choice).length, 1);
+      }
+    }
+  }
+});
+
+test('budget, shortage, alternative plans, maximum-level same-card loans and score-independent sorting', () => {
+  const cfg = { box: { 114: 100, 449: 75, 1475: 75, 1644: 75 } };
+  const r = mixed.mixed(createContext(cfg)),
+    p = r.page(0, 1)[0];
+  assert.equal(p.score, 352500);
+  assert.equal(p.fee, 5);
+  assert.equal(p.loan, 1075);
+  assert.deepEqual(p.upgrades, [449]);
+  const zero = mixed.mixed(createContext({ ...cfg, limit: 0 }));
+  assert.equal(zero.meta.total, 0);
+  assert.equal(zero.meta.minimum, 5);
+  assert.ok(zero.meta.external > 0);
+  assert.ok(zero.page(0, 20, 'external').every((x) => x.fee === 0));
+  assert.equal(mixed.mixed(createContext({ ...cfg, allowLoan: false })).meta.matched, 0);
+  const all = { box: { ...cfg.box, 1075: 75 } };
+  const owned = mixed.mixed(createContext(all));
+  assert.equal(owned.meta.minimum, 5);
+  assert.equal(mixed.mixed(createContext({ ...all, allowLoan: false })).meta.minimum, 10);
+  assert.equal(mixed.mixed(createContext({ ...all, loanLevel: 95 })).meta.minimum, 10);
+  const a = { weight: 3, fee: 2, score: 351000 },
+    b = { weight: 4, fee: 3, score: 370000 };
+  assert.ok(mixed.compareMixed('fees')(a, b) < 0);
+  assert.ok(mixed.compareMixed('skill')(a, b) > 0);
+  assert.equal(mixed.compareMixed('skill')(a, { ...a, score: 380000 }), 0);
+  assert.ok(mixed.compareMixed('fees', true)({ ...a, singles: 1, pairs: 7 }, { ...b, singles: 2, pairs: 6 }) > 0);
+});
+
+test('TSV map names and both fixed Rutile rewards survive import', () => {
+  const { maps, characters } = data.wiki;
+  assert.equal(maps.find((m) => m.id === 20).nameJa, 'レイタ山脈');
+  const city = maps.find((m) => m.id === 21);
+  assert.equal(city.nameJa, '雲の街');
+  assert.deepEqual(city.success, ['愛情', '再生', '高潔']);
+  assert.deepEqual(
+    characters.Rutile.flatMap((e) => e.gold)
+      .filter((g) => !g.choice)
+      .map((g) => g.trait)
+      .sort(),
+    ['神秘', '高貴'].sort(),
+  );
+});
+
+test('production loads the existing visit counter once, local previews do not', () => {
+  const html = fs.readFileSync(require.resolve('../gold/index.html'), 'utf8');
+  const snippet = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  for (const [protocol, hostname, expected] of [
+    ['https:', 'example.org', 1],
+    ['http:', '127.0.0.1', 0],
+    ['https:', 'localhost', 0],
+  ]) {
+    const scripts = [];
+    vm.runInNewContext(snippet, {
+      location: { protocol, hostname },
+      document: {
+        createElement: () => ({ dataset: {} }),
+        head: {
+          append(el) {
+            scripts.push(el);
+          },
+        },
+      },
+    });
+    assert.equal(scripts.length, expected);
+    if (expected) {
+      assert.equal(scripts[0].dataset.goatcounter, 'https://krkr.goatcounter.com/count');
+      assert.equal(scripts[0].src, 'https://gc.zgo.at/count.js');
+    }
+  }
+});
+
+test('the castle preset has a non-overlapping route for every member', () => {
+  const ctx = createContext({});
+  for (const name of rules.defaultActors) {
+    assert.ok(
+      ctx.paths.some((p) => p.person === name && p.tags.length === 8),
+      name,
+    );
+  }
+  assert.ok(ctx.paths.some((p) => p.person === 'Cain' && p.tags.length === 7));
+  assert.equal(new Set(createContext({ people: [] }).paths.map((p) => p.person)).size, 21);
+});
+
+test('pink silver contributes only its base points once even when repeated', () => {
+  const ids = [129, 130, 131, 132, 114];
+  const ctx = createContext({ box: box(ids), allowLoan: false });
+  const getFlat = () => mixed.plans(ctx, ids).find((p) => p.fee === 0).flat;
+  const actual = getFlat();
+  for (const id of ids.slice(0, 4)) {
+    assert.deepEqual(ctx.byId[id].pinkSilver, ['104']);
+    ctx.byId[id].pinkSilver = [];
+  }
+  assert.equal(actual - getFlat(), 600);
+});
+
+test('mixed skills require both enabled groups and ignore saved selections in paused groups', () => {
+  const cfg = { box: box([491, 914, 997, 12, 1297]), maps: [2], people: ['White'], allowLoan: false };
+  const matches = (all, some, enabled = { all: true, some: true }) =>
+    mixed.mixed(createContext({ ...cfg, filter: { all, some, enabled } })).meta.matched;
+  assert.equal(matches(['休息-1'], ['成功率-1', '属性-1']), 1);
+  assert.equal(matches(['休息-1'], ['成功率-1']), 0);
+  assert.equal(matches(['休息-1'], ['成功率-1'], { all: true, some: false }), 1);
+  assert.equal(matches(['成功率-1'], ['休息-1']), 0);
+  assert.equal(matches(['成功率-1'], ['休息-1'], { all: false, some: true }), 1);
+  assert.equal(matches(['成功率-1'], ['成功率-1'], { all: false, some: false }), 1);
+  assert.equal(matches(['休息-1', '成功率-1'], []), 0);
+  assert.equal(matches([], []), 1);
+});
+
+test('both help languages count seven pairs with 優雅 and three that need both traits', () => {
+  const ctx = createContext({
+    box: { ...box([491, 914, 997]), 12: 100, 1297: 100 },
+    maps: [2], people: ['White'], allowLoan: false, limit: 0,
+  });
+  const [plan] = mixed.mixed(ctx).page(0, 1, 'external');
+  const path = ctx.paths[plan.index];
+  assert.equal(path.locationData.nameJa, 'グランヴェル城');
+  assert.deepEqual([plan.score, plan.count, plan.singles, plan.pairs], [325000, 8, 1, 10]);
+  const { singles, pairs, fresh, any } = mixed.externalDetails(ctx, plan);
+  assert.deepEqual([fresh.length, any], [5, 3]);
+  assert.deepEqual(singles, ['優雅']);
+  assert.deepEqual(pairs, [['自然', '勇気'], ['自然', '残酷'], ['勇気', '残酷']]);
+  const points = names => plan.flat + rules.score(names.reduce(
+    (mask, name) => mask | ctx.bits[data.wiki.traitIds[name]], plan.mask,
+  ));
+  assert.equal(points(singles), 354500);
+  assert.deepEqual(pairs.map(points), [353000, 353000, 353000]);
+  for (const [lang, counts] of [
+    ['ja', ['全28通り', '10通り', '7通り', '3通り']],
+    ['zh', ['共有 28 组', '10 组', '7 组', '3 组']],
+  ]) {
+    const text = require('../gold/lang/' + lang + '.json')['help.requirementsText'];
+    for (const word of ['325,000', '354,500', '353,000', '{both}', ...counts,
+      ...singles, ...pairs.map(pair => pair.join('＋'))]) assert.ok(text.includes(word), lang + ' ' + word);
+  }
+});
+
+test('planner dictionaries cover UI keys and supply only known interpolation parameters', async () => {
+  const zh = require('../gold/lang/zh.json'), ja = require('../gold/lang/ja.json');
+  const {translate} = await import('../gold/js/i18n.mjs');
+  assert.deepEqual(Object.keys(zh).sort(), Object.keys(ja).sort());
+  const used = new Set(['help.notices']);
+  for (const filename of ['app', 'inventory']) {
+    const source = fs.readFileSync(require.resolve('../gold/js/' + filename + '.mjs'), 'utf8');
+    for (const match of source.matchAll(/\btr\(\s*'([^']+)'(?:,\s*\{([^}]*)\})?/g)) {
+      const [, key, args = ''] = match;
+      used.add(key);
+      const params = Object.fromEntries(args.split(',').filter(x => x.trim()).map(x => [x.split(':')[0].trim(), 1]));
+      for (const messages of [zh, ja]) assert.equal(typeof translate(messages, key, params), 'string');
+    }
+  }
+  assert.deepEqual([...used].sort(), Object.keys(zh).sort());
+  for (const messages of [zh, ja]) {
+    assert.ok(messages['help.notices'].every(line => line.text.trim()));
+    assert.ok(translate(messages, 'input.invalidId', {value: '$&{id}'}).includes('$&{id}'));
+  }
+  assert.throws(() => translate(zh, 'missing'));
+  assert.throws(() => translate(ja, 'input.invalidId'));
+});

@@ -236,6 +236,22 @@ class SnapshotTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.build_tables(self.root, self.root / "shrink", {1: self.card})
 
+    def test_verified_cards_keep_tsv_slots_but_new_cards_still_sync(self):
+        m.build_tables(self.root, self.stage, {1: self.card})
+        m.publish(self.root, self.stage, False)
+        (self.root / m.LOG / "tsv_verified_through.txt").write_text("1")
+        edited = dict(self.card, 获取方式="活动报酬", 属性="蓝", 技能1编号="2",
+                      持有特性成长="安定/栄誉/古風/幸運")
+        index = m.build_tables(self.root, self.root / "again", {1: edited, 2: dict(edited, 编号=2)})
+        self.assertEqual(index[1]["tags"], [32, 43])
+        self.assertEqual(index[1]["skills"][0], "属性-1")
+        self.assertEqual(index[1]["attribute"], "绿")
+        self.assertFalse(index[1]["permanent"])
+        self.assertEqual(index[2]["tags"], [32, 334])
+        self.assertEqual(index[2]["skills"][0], "属性-2")
+        self.assertEqual(index[2]["attribute"], "蓝")
+        self.assertEqual(m.LEVELS[2], [15, 30, 55, 70])
+
     def test_incomplete_data_does_not_publish(self):
         for i, bad in enumerate([dict(属性=""), dict(持有特性基础="我慢"), dict(所属角色="No"),
                                  dict(技能2类型=None), dict(获取方式=None),

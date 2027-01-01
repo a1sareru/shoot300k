@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>高分配队 · shoot300k</title>
+  <link rel="icon" href="../static/favicon.ico">
+  <link rel="stylesheet" href="css/app.css?v=dev">
+  <script type="module" src="js/app.mjs?v=dev"></script>
+</head>
+<body>
+<div id="loading" role="status" lang="en">loading</div>
+<div id="planner" hidden>
+  <section class="gold">
+    <header>
+      <h2><svg aria-hidden="true" viewBox="0 0 32 32" width="25" height="25"><path d="M16 1C18 11 21 14 31 16C21 18 18 21 16 31C14 21 11 18 1 16C11 14 14 11 16 1" fill="currentColor"/><path d="M26 1L28 5L32 7L28 9L26 13L24 9L20 7L24 5Z" fill="currentColor"/></svg><span></span></h2>
+      <nav class="gh-nav">
+        <button data-view="calc"></button>
+        <button data-view="pick"></button>
+      </nav>
+      <div class="gh-actions"><a href="../" id="old-site"></a>
+        <button id="gh-undo" disabled><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3 2 8l5 5M2 8h10a5 5 0 0 1 5 5v3"/></svg><span></span></button>
+        <button id="gh-help" aria-haspopup="dialog"><span></span><small></small></button>
+        <div class="langpicker">
+          <button id="gh-lang" aria-haspopup="menu" aria-expanded="false" aria-controls="gh-menu">
+            <svg width="16" height="16" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="12" r="9.6"/><ellipse cx="12" cy="12" rx="4.2" ry="9.6"/><path d="M2.4 12h19.2"/></svg>
+            <span></span><svg width="10" height="6" aria-hidden="true" viewBox="0 0 10 6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+          </button>
+          <div id="gh-menu" role="menu" aria-labelledby="gh-lang" hidden></div>
+        </div>
+      </div>
+    </header>
+    <div class="gh-dashboard">
+    <div class="gh-tasks">
+    <div class="panes" role="group">
+      <button data-pane="pure"><b></b><small></small></button>
+      <button data-pane="mixed"><b></b><small></small></button>
+    </div>
+    <div class="body">
+      <div class="bar">
+        <h3>SSR <span id="gh-num" role="status"></span></h3>
+        <div class="seg" role="group">
+          <button data-editor="own"></button>
+          <button data-editor="tier"></button>
+          <button data-editor="batch"></button>
+        </div>
+      </div>
+      <div class="bar searchbar">
+        <label class="findbox">
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="5.7"/><path d="M12 12L18 18"/></svg>
+          <input type="search" id="gh-find" autocomplete="off">
+        </label>
+        <label class="cost" id="gh-filter"><input id="gh-only"  type="checkbox" checked><span></span></label>
+        <button id="gh-lv-filter" aria-expanded="false" aria-controls="gh-filters"></button>
+        <label class="cost" id="gh-numbers"><input id="gh-number"  type="checkbox"><span></span></label>
+      </div>
+      <div id="gh-picker">
+        <p id="edit-tip" class="hint" hidden></p>
+        <div id="gh-filters" role="group" hidden><span class="hint"></span></div>
+        <div class="bar toolstatus">
+          <p id="gh-status" aria-live="polite" aria-atomic="true"><strong id="batch-count"></strong><span id="batch-outside"></span></p>
+          <button id="gh-review" aria-controls="gh-list" aria-pressed="false" class="link"></button>
+          <button id="gh-all" class="cursor-interaction link" hidden></button>
+          <button id="gh-none" class="cursor-interaction link" hidden></button>
+        </div>
+        <div id="gh-tools" hidden>
+          <div class="brushes" role="group">
+            <span class="hint"></span>
+            <button data-tier="75">75</button>
+            <button data-tier="80">80</button>
+            <button data-tier="85">85</button>
+            <button data-tier="90">90</button>
+            <button data-tier="95">95</button>
+            <button data-tier="100">100</button>
+          </div>
+        </div>
+        <div id="gh-list" role="region">
+          <div class="tiles" id="gh-tiles"></div>
+          <p id="gh-empty" class="hint" hidden></p>
+        </div>
+      </div>
+      <div class="output">
+        <div class="condition-row" id="gh-conditions">
+          <button data-choose="map" aria-controls="gh-map"></button>
+          <div id="people-control">
+            <button data-choose="people" aria-controls="gh-people"></button>
+            <button id="castle-info" aria-controls="castle-tip" aria-expanded="false" aria-describedby="castle-tip">?</button>
+            <div id="castle-tip" role="tooltip" hidden></div>
+          </div>
+          <button data-choose="must" aria-controls="gh-must"></button>
+          <button data-choose="skills" aria-controls="gh-skills" hidden></button>
+          <button data-choose="scoring" aria-controls="gh-skills"></button>
+        </div>
+        <section id="gh-map" class="choices" hidden></section>
+        <section id="gh-people" class="choices" hidden></section>
+        <section id="gh-must" class="choices" hidden>
+          <p class="hint" id="must-note" role="status"></p>
+          <div class="bar">
+            <input type="search" id="must-search">
+            <button id="must-clear"></button>
+            <span id="must-unowned" hidden>
+              <svg class="unowned-mark" aria-hidden="true" viewBox="0 0 16 16" fill="currentColor">
+                <circle cx="6" cy="5" r="3"/><path d="M.5 14a5.5 5.5 0 0 1 11 0zM10 2.7a2.8 2.8 0 1 1 0 5 4.5 4.5 0 0 0 0-5M10.7 9a5 5 0 0 1 5 5h-3a7 7 0 0 0-2-5"/>
+              </svg>
+              <span></span>
+            </span>
+          </div>
+          <div id="must-items"></div>
+        </section>
+        <section id="gh-skills" class="choices" hidden>
+          <div id="skill-groups"></div>
+          <div class="bar">
+            <label class="cost" id="gh-wlabel" hidden><input type="checkbox" id="gh-useweights" aria-controls="gh-skitems"><span></span></label>
+            <button id="score-reset" class="link" hidden></button>
+            <button id="skill-help" class="link"></button>
+          </div>
+          <p id="score-rule" class="hint" hidden></p>
+          <div class="skill-items" id="gh-skitems"></div>
+        </section>
+        <div class="condition-row" id="loan-options">
+          <label class="cost"><input id="gh-borrow" type="checkbox" checked aria-controls="gh-loan"><span></span></label>
+          <button id="gh-loan"></button>
+        </div>
+        <div id="must-update" class="hint" role="status"></div>
+        <div class="entry-row"><div class="field"><div class="bar">
+          <label for="gh-out"></label>
+          <button data-copy="gh-out" class="link"></button>
+        </div>
+        <textarea id="gh-out" rows="2" spellcheck="false"></textarea>
+        </div>
+        <div id="gh-lv-block">
+          <div class="bar">
+            <label for="gh-levels"></label>
+            <button data-copy="gh-levels" class="link"></button>
+          </div>
+          <textarea id="gh-levels" rows="2" spellcheck="false" placeholder="80:1075,90;95:893"></textarea>
+        </div>
+        </div>
+        <div class="adjust" id="pure-options">
+          <label><span id="threshold-label"></span> <input type="number" min="0" step="any" value="85" id="threshold"></label>
+          <label class="cost"><input id="gh-pricing" type="checkbox"><span></span></label>
+          <div class="seg" id="pure-sort">
+            <button data-rank="score"></button><button data-rank="fees"></button>
+          </div>
+        </div>
+        <div class="adjust" id="mixed-options" hidden>
+          <label for="budget" id="budget-label"></label>
+          <div id="budget-control" hidden>
+            <input id="budget" type="number" inputmode="numeric" min="0" step="1" value="5" disabled>
+            <button data-step="up" aria-controls="budget"></button>
+            <button data-step="down" aria-controls="budget"></button>
+          </div>
+          <label class="cost" id="gh-free"><input type="checkbox" id="gh-free-check" checked><span></span></label>
+          <div class="seg"><button data-sort="fees"></button><button data-sort="skill"></button></div>
+        </div>
+        <div id="gh-submit" class="bar"><span id="gh-summary"></span><button id="cancel" hidden></button><button class="solid" id="gh-run"></button></div>
+        <div class="scope-line"><span id="scope"></span><span id="sources-key"></span></div>
+        <p id="status" role="status"></p>
+        <p id="gh-report" class="hint" aria-live="polite"></p>
+        <div class="actions" id="gh-actions" hidden>
+          <button id="gh-apply" class="solid"></button>
+          <button id="gh-back" class="link"></button>
+        </div>
+      </div>
+      <div id="gh-edit" hidden>
+        <div id="gh-edit-body"></div>
+        <div class="bar gh-foot"><span id="gh-feedback" role="status"></span><button id="gh-return" class="cursor-interaction solid"></button></div>
+      </div>
+    </div>
+    </div>
+      <aside id="gh-side" hidden>
+        <div class="bar"><h3 id="gh-side-title"></h3><button id="gh-dismiss">×</button></div>
+        <div id="gh-pinned"></div>
+      </aside>
+      <div id="gh-result" hidden>
+        <div class="bar" id="stats"></div>
+        <div id="directory" hidden></div>
+        <p id="advice" class="hint"></p>
+        <div id="gh-cases" aria-live="polite"></div>
+        <div class="bar" id="pages" hidden></div>
+      </div>
+    </div>
+    <div id="storage"><span role="status" id="cache-note"></span></div>
+    <footer id="gh-credit">
+      <span id="gh-notice"></span>
+      <span lang="ja">当ページは株式会社coly『魔法使いの約束』の画像を利用しております。該当画像の転載・配布等は禁止しております。©coly</span>
+    </footer>
+    <dialog aria-labelledby="how-title" id="gh-guide">
+      <div class="bar"><h3 id="how-title"></h3><button id="gh-close">×</button></div>
+      <div id="guide-tabs" role="tablist" aria-labelledby="how-title"></div>
+      <div id="gh-guide-items"></div>
+      <div class="guide-foot">
+        <p id="guide-again"></p>
+        <label><input id="guide-skip" type="checkbox"><span></span></label>
+        <p id="guide-warning" role="status" hidden></p>
+      </div>
+    </dialog>
+  </section>
+</div>
+<script>
+  // Use the same counter as shoot300k. Local previews should not count as visits.
+  if (location.protocol === 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
+    const counter = document.createElement('script');
+    counter.dataset.goatcounter = 'https://krkr.goatcounter.com/count';
+    counter.async = true;
+    counter.src = 'https://gc.zgo.at/count.js';
+    document.head.append(counter);
+  }
+</script>
+</body>
+</html>

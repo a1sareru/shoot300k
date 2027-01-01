@@ -386,7 +386,7 @@ h5 {
 .tab-content {
     display: none;
     animation: fadeIn 0.2s ease-in;
-    padding-top: 50px;
+    padding-top: 8px;
     margin: auto 50px 50px;
 }
 
@@ -988,6 +988,92 @@ hr {
 /* red text */
 .highlight-red {
     color: var(--color-red);
+}
+
+/* Keep the announcement in the page flow, below the navigation. */
+.gold-announcement {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6em;
+    color: #ac282c;
+    margin-top: 20px;
+    min-height: 30px;
+    font-size: 13px;
+    line-height: 1.35;
+    text-decoration: none;
+    white-space: nowrap;
+}
+.dark .gold-announcement { color: #ffaaa6; }
+.gold-announcement .destination {
+    font-size: 0.9em;
+}
+.gold-announcement:hover { text-decoration: underline; }
+.gold-announcement .short { display: none; }
+@media (max-width: 730px) {
+    .gold-announcement .full { display: none; }
+    .gold-announcement .short { display: inline; }
+}
+@media (max-width: 600px) {
+    .gold-announcement {
+        margin-top: -5px;
+        font-size: clamp(11px, 3.25vw, 12px);
+        gap: 0.35em;
+    }
+}
+
+.gold-invite {
+    position: relative;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    margin-block: 10px;
+    padding: 9px 13px;
+    border-radius: 9px;
+    color: #702742;
+    background: #fff0f5;
+    font-size: 0.95em;
+    line-height: 1.55;
+}
+.dark .gold-invite { background: #3d2532; color: #ffdae8; }
+.gold-invite > svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+}
+.gold-invite rect {
+    width: calc(100% - 2px);
+    height: calc(100% - 2px);
+    fill: none;
+    stroke: #d55a8a;
+    stroke-width: 1.5;
+    stroke-dasharray: 6 5;
+    stroke-linecap: round;
+}
+.dark .gold-invite rect { stroke: #f593b7; }
+@media (prefers-reduced-motion: no-preference) {
+    .gold-invite rect { animation: invite-dashes 1.5s linear infinite; }
+    .gold-invite:is(:hover, :focus-within) rect { animation-play-state: paused; }
+}
+@keyframes invite-dashes {
+    to { stroke-dashoffset: -11; }
+}
+.gold-invite > span { flex: 1 1 24em; }
+.gold-invite a {
+    display: inline-block;
+    padding: 5px 11px;
+    color: #fff;
+    background: #a73564;
+    border-radius: 5px;
+    font-weight: 500;
+    text-decoration: none;
+}
+.gold-invite a:hover { background: #872449; }
+@media (max-width: 600px) {
+    .gold-invite { padding: 8px 10px; gap: 5px; }
 }
 
 /* Home */

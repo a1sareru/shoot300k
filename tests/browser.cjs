@@ -10,7 +10,13 @@ const path = require("node:path");
 const {once} = require("node:events");
 const {chromium} = require("playwright");
 
-const root = path.resolve(__dirname, "..");
+const checkout = path.resolve(__dirname, "..");
+const root = process.env.SITE_DIR ? fs.realpathSync(process.env.SITE_DIR) :
+    fs.mkdtempSync(path.join(fs.realpathSync(require("node:os").tmpdir()), "shoot300k-test-"));
+if (!process.env.SITE_DIR) {
+    process.on("exit", () => fs.rmSync(root, {recursive: true, force: true}));
+    require("node:child_process").execFileSync("python3", ["-B", "scripts/stage_site.py", root], {cwd: checkout});
+}
 const solutions = fs.realpathSync(process.env.SOLUTIONS_DIR || path.join(root, "solutions"));
 const indexPath = "/public/data/card_index.json";
 const solutionPath = "/solutions/full_solution.json";
@@ -19,7 +25,7 @@ const {cards, traits} = require(path.join(root, indexPath));
 const corrections = "10,249,732,1214,1643";
 const selected = "1643,1214,732,249,10";
 const types = {
-    ".html": "text/html", ".css": "text/css", ".js": "text/javascript",
+    ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript",
     ".json": "application/json", ".webmanifest": "application/manifest+json",
     ".svg": "image/svg+xml", ".png": "image/png", ".gif": "image/gif", ".ico": "image/x-icon"
 };
@@ -28,12 +34,13 @@ const types = {
 const server = http.createServer(async (req, res) => {
     try {
         const url = new URL(req.url, "http://localhost");
-        const name = decodeURIComponent(url.pathname.slice(1)) || "index.html";
+        const pathname = url.pathname.replace(/^\/shoot300k\//, "/");
+        const name = pathname === "/gold/" ? "gold/index.html" : decodeURIComponent(pathname.slice(1)) || "index.html";
         if (name === "repo-last-update" || name === "data-last-update") {
             return res.end("2026-12-29");
         }
         const [dir, ...parts] = name.split("/");
-        const directory = ["js", "css", "public", "lang", "static", "solutions"].includes(dir);
+        const directory = ["js", "css", "public", "lang", "static", "solutions", "gold"].includes(dir);
         if ((!directory && !["index.html", "site.webmanifest"].includes(name)) ||
             parts.some(part => !part || part.startsWith(".") || part.includes("\\"))) {
             return res.writeHead(404).end();
@@ -73,7 +80,8 @@ async function session(browser, mobile) {
     await page.context().route("**/*", async route => {
         const {origin: host, pathname, searchParams} = new URL(route.request().url());
         if (host !== origin) return route.abort();
-        if (/\.(css|js)$/.test(pathname) || pathname === indexPath) assetVersions.add(searchParams.get("v"));
+        if (/\.(css|js)$/.test(pathname) || pathname === indexPath || pathname === solutionPath ||
+            pathname.startsWith("/lang/")) assetVersions.add(searchParams.get("v"));
         requests.push(pathname);
         if (fail.has(pathname)) return route.fulfill({status: 503, body: "offline"});
         if (paused.has(pathname)) await paused.get(pathname);
@@ -101,7 +109,8 @@ async function session(browser, mobile) {
     const done = async () => {
         await page.close();
         assert.deepEqual(errors, []);
-        assert.deepEqual([...assetVersions], ["0.3"], "Styles, scripts, workers and index must share a cache version");
+        assert.match([...assetVersions][0] || "", /^[0-9a-f]{16}$/);
+        assert.equal(assetVersions.size, 1, "Styles, scripts, workers and index must share a cache version");
         assert.ok(!requests.some(name => name.endsWith(".csv") || name.endsWith("/permanent.txt")));
     };
     await page.goto(origin);
@@ -114,7 +123,31 @@ async function session(browser, mobile) {
 }
 
 async function home(browser, mobile) {
-    const {page, find, click, ready, language, width, done} = await session(browser, mobile);
+    const {page, find, click, tab, ready, language, width, done} = await session(browser, mobile);
+    const notice = find(".gold-announcement");
+    for (const section of ["selectCards", "calc", "topPage"]) {
+        await tab(section);
+        assert.ok(await notice.isVisible());
+        assert.equal(await notice.getAttribute("href"), "./gold/");
+        assert.equal(await notice.getAttribute("target"), "_blank");
+    }
+    for (const w of mobile ? [320, 375] : [601, 731, 768, 900, 1280]) {
+        await page.setViewportSize({width: w, height: mobile ? 812 : 900});
+        assert.ok(await notice.evaluate(el => {
+            const box = el.getBoundingClientRect();
+            return box.top >= document.querySelector(".navbar").getBoundingClientRect().bottom &&
+                el.scrollWidth <= el.clientWidth + 1 && el.innerText.includes("35") &&
+                getComputedStyle(el.querySelector(".destination")).borderInlineStartWidth === "0px";
+        }), "Announcement should fit on one line below the navbar at " + w);
+    }
+    assert.equal(await find(".gold-invite a").getAttribute("href"), "./gold/");
+    const outline = find(".gold-invite rect");
+    assert.ok((await outline.boundingBox()).height > 20);
+    assert.equal(await outline.evaluate(el => getComputedStyle(el).animationName), "invite-dashes");
+    await page.emulateMedia({reducedMotion: "reduce"});
+    assert.equal(await outline.evaluate(el => getComputedStyle(el).animationName), "none");
+    await page.emulateMedia({reducedMotion: "no-preference"});
+    assert.ok(await find('.gold-invite + [data-i18n="top.h2-usage"]').isVisible());
     const about = find("dialog#about");
     const notes = find("#topPage > details#notes");
     const algorithm = find("#topPage > details#algorithm:last-child");
@@ -134,6 +167,17 @@ async function home(browser, mobile) {
     for (const lang of ["zh", "ja", "en", "kr"]) {
         await language(lang);
         const dict = require(path.join(root, "lang", lang + ".json"));
+        assert.equal(await find(".gold-invite > span").innerText(), dict["top.gold-intro"]);
+        assert.ok((await notice.innerText()).includes(dict["top.gold-external"]));
+        assert.ok((await notice.innerText()).includes(dict[mobile ? "top.gold-short" : "top.gold-announcement"]));
+        if (mobile) {
+            await page.setViewportSize({width: 320, height: 812});
+            assert.ok(await notice.evaluate(el => el.scrollWidth <= el.clientWidth + 1), lang);
+            await page.setViewportSize({width: 375, height: 812});
+        }
+        await page.evaluate(() => window.scrollTo(0, 0));
+        if (lang === "ja" && process.env.GOLD_SHOTS)
+            await page.screenshot({path: path.join(process.env.GOLD_SHOTS, "gold-legacy-" + (mobile ? "375" : "1280") + ".png")});
         assert.ok(await find('[data-i18n="top.image-notice"]').textContent().then(text => text.includes("coly")));
         assert.equal(await find('[data-i18n="top.h2-caution-content"] hr').count(), 0);
         assert.equal(await find('[data-i18n="top.h2-caution-content"] .oma-woman-bowing').count(), 0);
@@ -190,7 +234,7 @@ async function skillHelp(browser, mobile) {
             assert.equal(await notice.locator("a").getAttribute("href"), mail);
         }
     }
-    const names = Object.keys(require("../js/solver.js").presets[0]);
+    const names = Object.keys(require("../classic/js/solver.js").presets[0]);
     const eligible = new Set(Object.values(cards).filter(card => card.rarity === 4).flatMap(card => card.skills));
     const filters = names.filter(key => eligible.has(key));
     const categories = new Set(names.map(key => key.split("-")[0]));
@@ -390,7 +434,7 @@ async function skillHelp(browser, mobile) {
         if (lang === "ja") assert.ok(await japanese.first().isHidden());
         else {
             await japanese.last().waitFor();
-            const ja = require("../lang/ja.json");
+            const ja = require("../classic/lang/ja.json");
             assert.deepEqual(await guide.locator(".guide-ja").allTextContents(),
                 names.map(key => ja["skill.full." + key]));
         }
@@ -445,8 +489,13 @@ async function skillHelp(browser, mobile) {
     await find("#card-list .picker-toggle").first().click();
     const selected = await find("#selected-ids").inputValue();
     const pickerGuide = find("#picker-guide");
+    await find("#picker-search").fill(" #1643 ");
     for (const lang of ["zh", "ja", "en", "kr"]) {
         await language(lang);
+        const dictionary = require("../classic/lang/" + lang + ".json");
+        assert.equal(await find("#picker-search").getAttribute("placeholder"), dictionary["cardmanager.search"]);
+        assert.equal(await find("#picker-count").textContent(), dictionary["cardmanager.selected"].replace("{count}", "1"));
+        assert.equal(await find("#card-list .card:visible").count(), 1);
         const help = find('#selectCards [aria-controls="picker-guide"]');
         assert.ok(await pickerGuide.isHidden());
         if (mobile) await help.tap();
@@ -474,6 +523,33 @@ async function desktop(browser) {
     assert.equal(await toggle.locator("img").getAttribute("loading"), "lazy");
     await toggle.press("Space");
     assert.equal(await picker.inputValue(), "1643");
+    const search = find("#picker-search");
+    const visible = find("#card-list .card:visible");
+    await search.fill("彼が眠っている理由");
+    assert.equal(await visible.getAttribute("data-id"), "4");
+    await visible.locator(".picker-toggle").click();
+    assert.equal(await picker.inputValue(), "1643,4");
+    await search.fill("  wHiTe  ");
+    const matches = await visible.count();
+    assert.ok(matches > 1);
+    assert.ok(await toggle.isVisible());
+    assert.equal(await toggle.getAttribute("aria-pressed"), "true");
+    await search.fill("ホワイト");
+    assert.equal(await visible.count(), matches);
+    await search.fill("怀特");
+    assert.match(await find("#picker-count").textContent(), /2/);
+    assert.ok(await find("#picker-empty").isVisible());
+    await search.fill("＃１６４３");
+    assert.equal(await visible.getAttribute("data-id"), "1643");
+    await search.fill("彼が眠っている理由");
+    await click("#filter-ssr");
+    assert.ok(await find("#picker-empty").isVisible());
+    assert.equal(await picker.inputValue(), "1643,4");
+    await click("#filter-ssr");
+    await visible.locator(".picker-toggle").click();
+    await search.fill("");
+    assert.equal(await picker.inputValue(), "1643");
+    assert.equal(await visible.count(), Object.keys(cards).length);
     await click("#toggle-sr");
     assert.equal(await find("#card-list .selected.silver-border").count(),
         Object.values(cards).filter(card => card.rarity === 3).length);
@@ -675,7 +751,7 @@ async function desktop(browser) {
     assert.ok(await heading.isVisible());
     assert.equal(await results.count(), 0);
     assert.equal(await find("#calc .pagination:visible").count(), 0);
-    assert.equal(await blocked.locator("p").textContent(), require("../lang/kr.json")["prophecy.blocked"].replace("{total}", "2"));
+    assert.equal(await blocked.locator("p").textContent(), require("../classic/lang/kr.json")["prophecy.blocked"].replace("{total}", "2"));
     await blocked.locator("button").click();
     await results.nth(1).waitFor();
     assert.equal(await results.count(), 2);
@@ -740,10 +816,16 @@ async function mobile(browser) {
     fail.add(indexPath);
     await tab("selectCards");
     await find("#card-list button[data-i18n='ui.retry']").waitFor();
+    assert.ok(await find("#picker-search").isDisabled());
     fail.delete(indexPath);
     await click("#card-list button[data-i18n='ui.retry']");
     await find("#card-list .card").first().waitFor();
+    await find("#picker-search").fill("oz");
+    await find('#card-list [data-id="4"] .picker-toggle').tap();
+    await find("#picker-search").fill("アーサー");
+    assert.equal(await find("#selected-ids").inputValue(), "4");
     await width("mobile picker");
+    await find("#picker-search").fill("");
     fail.add(workerPath);
     fail.add(solutionPath);
     await tab("calc");
@@ -789,7 +871,7 @@ async function mobile(browser) {
     await click("#calc-only-owned-all");
     await click("#submit-calc");
     await find("#calc .team-score").first().waitFor();
-    assert.equal(await find("#calc .team-score").textContent(), require("../lang/en.json")["ui.score"].replace("{score}", "25"));
+    assert.equal(await find("#calc .team-score").textContent(), require("../classic/lang/en.json")["ui.score"].replace("{score}", "25"));
     await click("#calc-only-owned-all");
     await click("#submit-calc");
     await find("#calc .team-score").first().waitFor();
@@ -829,7 +911,7 @@ async function mobile(browser) {
     assert.equal(await find("#calc .restore-options").count(), 0);
     assert.equal(await find("#card-input").inputValue(), "71,565,825");
     // A saved SR-only filter must not discard every result on the first submit.
-    const retired = Object.keys(require("../js/solver.js").presets[0]).filter(key =>
+    const retired = Object.keys(require("../classic/js/solver.js").presets[0]).filter(key =>
         !Object.values(cards).some(card => card.rarity === 4 && card.skills.includes(key)));
     if (retired.length) {
         await page.evaluate(keys => {
@@ -879,6 +961,10 @@ async function mobile(browser) {
     let browser;
     try {
         browser = await chromium.launch({executablePath: process.env.TEST_BROWSER || undefined});
+        for (const width of (process.env.GOLD_WIDTHS || "1240,390").split(",").map(Number)) {
+            await require("./gold.browser.cjs")(browser, "http://127.0.0.1:" + server.address().port, width);
+        }
+        if (process.env.GOLD_ONLY) return;
         await home(browser, false);
         await home(browser, true);
         await desktop(browser);

@@ -221,7 +221,7 @@ function validateCardIndex(index) {
 let cardRequest;
 let calculationRequest;
 function getCardIndex() {
-    return cardRequest ??= fetchJSON("public/data/card_index.json?v=0.3")
+    return cardRequest ??= fetchJSON("public/data/card_index.json?v=dev")
         .then(validateCardIndex)
         .catch(error => {
             cardRequest = null;
@@ -239,7 +239,7 @@ function startSolverWorker() {
     if (typeof Worker === "undefined") return null;
     let worker;
     try {
-        worker = new Worker("js/generate.js?v=0.3");
+        worker = new Worker("js/generate.js?v=dev");
     } catch {
         return null;
     }
@@ -297,7 +297,7 @@ async function createCalculator() {
     let backup;
     function fallback() {
         worker?.stop();
-        return backup ??= fetchJSON("solutions/full_solution.json").then(json => {
+        return backup ??= fetchJSON("solutions/full_solution.json?v=dev").then(json => {
             let groups;
             try {
                 groups = Solver.orderGroups(Solver.prepare(json, cards));

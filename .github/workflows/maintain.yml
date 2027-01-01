@@ -45,7 +45,9 @@ jobs:
         run: |
           python -B scripts/maintain.py --check
           python -B scripts/build_index.py --with-solutions
+          python -B scripts/build_gold_index.py
           node --test tests/*.test.cjs
+          python -B scripts/stage_site.py _site
       - name: Commit and push validated data
         if: github.ref == 'refs/heads/main' && !inputs.dry_run
         run: |

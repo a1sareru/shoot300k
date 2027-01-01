@@ -5,6 +5,10 @@
   const message = document.getElementById("card-manager-error");
   const toggleSR = document.getElementById("toggle-sr");
   const filterSSR = document.getElementById("filter-ssr");
+  const search = document.getElementById("picker-search");
+  const count = document.getElementById("picker-count");
+  const empty = document.getElementById("picker-empty");
+  const tiles = [];
   const srIds = [];
   let selected = new Set();
   let ssrOnly = false;
@@ -44,13 +48,37 @@
     filterSSR.setAttribute("aria-pressed", String(ssrOnly));
   }
 
+  // Search the original Japanese title (including the character), the
+  // romanized character name and the display ID, never translated captions.
+  function normalize(text) {
+    return text.normalize("NFKC").trim().toLowerCase();
+  }
+
+  function filterCards() {
+    const term = normalize(search.value).replace(/^#\s*/, "");
+    let matches = 0;
+    for (const {tile, sr, terms} of tiles) {
+      const hidden = (ssrOnly && sr) || !terms.some(value => value.includes(term));
+      if (tile.hidden !== hidden) tile.hidden = hidden;
+      if (!hidden) matches++;
+    }
+    empty.hidden = matches > 0;
+    list.parentElement.scrollTop = 0;
+  }
+
   function syncCards() {
-    for (const card of list.querySelectorAll(".card")) {
+    let picked = 0;
+    for (const {tile: card} of tiles) {
       const active = selected.has(Number(card.dataset.id));
+      if (active) picked++;
       if (active === card.classList.contains("selected")) continue;
       card.classList.toggle("selected", active);
       card.querySelector("button").setAttribute("aria-pressed", String(active));
     }
+    const params = {count: picked};
+    count.dataset.i18n = "cardmanager.selected";
+    count.dataset.i18nParams = JSON.stringify(params);
+    count.textContent = getI18n("cardmanager.selected", params);
     updateButtons();
   }
 
@@ -81,6 +109,7 @@
     const fragment = document.createDocumentFragment();
     const ids = Object.keys(cards).map(Number).sort((a, b) => b - a);
     srIds.length = 0;
+    tiles.length = 0;
     for (const id of ids) {
       const card = cards[id];
       if (card.rarity !== 3 && card.rarity !== 4) continue;
@@ -89,6 +118,8 @@
       const tile = document.createElement("div");
       tile.className = sr ? "card silver-border" : "card gold-border";
       tile.dataset.id = id;
+      const actor = card.title.split("】")[1];
+      tiles.push({tile, sr, terms: [normalize(card.title), normalize(fromNamaeGetName(actor) || ""), String(id)]});
       // Keep the Wiki link outside the selection button.
       tile.innerHTML = `
         <figure>
@@ -103,6 +134,7 @@
     }
     if (!fragment.childElementCount) throw new Error("Empty card index");
     list.replaceChildren(fragment);
+    filterCards();
     syncCards();
   }
 
@@ -113,7 +145,7 @@
     list.replaceChildren(status);
     try {
       render(await getCards());
-      filterSSR.disabled = false;
+      search.disabled = filterSSR.disabled = false;
     } catch {
       srIds.length = 0;
       updateButtons();
@@ -139,6 +171,7 @@
   input.setAttribute("aria-describedby", message.id);
   message.setAttribute("role", "status");
   input.addEventListener("input", () => feedback());
+  search.addEventListener("input", filterCards);
   document.addEventListener("languagechange", updateButtons);
   document.getElementById("clear-selection").addEventListener("click", () => apply(new Set()));
   document.getElementById("apply-selection").addEventListener("click", () => apply(readInput()));
@@ -146,7 +179,7 @@
 
   filterSSR.addEventListener("click", () => {
     ssrOnly = !ssrOnly;
-    list.classList.toggle("ssr-only", ssrOnly);
+    filterCards();
     updateButtons();
   });
 

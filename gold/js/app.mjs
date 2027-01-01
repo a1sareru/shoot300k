@@ -1,0 +1,2176 @@
+import { translate } from './i18n.mjs';
+import { levels as nums, inventory, storageKey } from './inventory.mjs';
+import {
+  createContext,
+  defaultActors,
+  isGold,
+  preset,
+  TARGET,
+  sameSilver,
+  sameGold,
+  goldGroups,
+  silverGroups,
+  goldBase,
+  silverBase,
+  crossBonus,
+} from './rules.mjs';
+import { cost } from './golden.mjs';
+import { plans, routeEvaluator, externalDetails, compareMixed } from './mixed.mjs';
+
+async function load(name) {
+  const res = await fetch(new URL('../' + name + '?v=dev', import.meta.url), { cache: 'no-cache' });
+  if (!res.ok) throw Error(res.statusText);
+  return res.json();
+}
+const loading = document.getElementById('loading');
+Promise.all([load('game.json'), load('skills.json'), load('lang/zh.json'), load('lang/ja.json')])
+  .then(([data, meta, zh, ja]) => start(data, meta, { zh, ja }))
+  .catch((error) => {
+    console.error(error);
+  loading.removeAttribute('lang');
+  loading.textContent = '加载失败 · 読み込みに失敗しました ';
+    const retry = document.createElement('button');
+    retry.textContent = '重试 / 再試行';
+    retry.onclick = () => location.reload();
+    loading.append(retry);
+  });
+
+function start(data, meta, catalogs) {
+  const root = document.getElementById('planner');
+  const $ = (s) => root.querySelector(s);
+  const { wiki, goldTypes, specialNames } = data;
+  const pool = data.cards
+    .map((c) => ({
+      ...c,
+      gold: isGold(data, c),
+      image: '../public/images/card_icons/Card_icon_' + c.id + '.png',
+    }))
+    .reverse();
+  const cards = pool,
+    ids = pool.map((c) => c.id),
+    byId = new Map(cards.map((c) => [c.id, c]));
+  const normalize = (text) => text.normalize('NFKC').trim().toLowerCase();
+  const searchTerm = (text) => normalize(text).replace(/^#\s*/, '');
+  const searchFields = new Map(
+    cards.map((c) => [c.id, [normalize(c.title), normalize(c.name), String(c.id)]]),
+  );
+  const matches = (c, term) => searchFields.get(c.id).some((field) => field.includes(term));
+  const io = inventory(data);
+  const defaults = () => ({
+    pane: 'pure',
+    editor: 'own',
+    lang: navigator.language.startsWith('ja') ? 'ja' : 'zh',
+    rank: 'score',
+    sort: 'fees',
+    fees: false,
+    goldOnly: true,
+    box: {},
+    order: [],
+  });
+  const results = {},
+    computed = new Set(),
+    stale = new Set(),
+    openedSources = new Set();
+  const required = new Set();
+  let mustAdjusted = false;
+  const pageSize = 20;
+  let pinned = null,
+    ignoreFee = true,
+    cacheState = 'ok',
+    lastSaved = null,
+    job = null;
+  const body = $('.body'),
+    fold = $('#gh-edit-body');
+  while (body.firstElementChild !== $('.output')) fold.append(body.firstElementChild);
+  let state = defaults(),
+    undo = [],
+    pending = null,
+    editing = false,
+    view = 'calc';
+  const options = { showNumber: false };
+  const selected = new Set(),
+    search = $('#gh-find');
+  let reviewing = false,
+    visible = [],
+    message = null;
+  const levelFilter = new Set();
+  const resetLevels = () => {
+    levelFilter.clear();
+    $('#gh-filters').hidden = true;
+  };
+  for (const n of nums) {
+    const b = part('button', 'cursor-interaction', String(n));
+    b.dataset.filterLv = n;
+    $('#gh-filters').append(b);
+  }
+  const tr = (key, params) => translate(catalogs[state.lang], key, params);
+  const localized = (zh, ja) => (state.lang === 'ja' ? ja : zh);
+  const actor = (c) => localized(c.name, c.title.split('】')[1]);
+  const titleOf = (c) => c.title.slice(1).split('】')[0];
+  const caption = (c) => '【' + titleOf(c) + '】' + actor(c);
+  const languages = [
+    ['zh', 'zh-CN', '简体中文'],
+    ['ja', 'ja', '日本語'],
+  ];
+  const langButton = $('#gh-lang'),
+    menu = $('#gh-menu');
+  for (const [id, code, name] of languages) {
+    const option = part('button', 'cursor-interaction', name);
+    option.dataset.locale = id;
+    option.lang = code;
+    option.setAttribute('role', 'menuitemradio');
+    menu.append(option);
+  }
+  function paintLanguages() {
+    for (const option of menu.children) {
+      const on = option.dataset.locale === state.lang;
+      option.setAttribute('aria-checked', String(on));
+      if (on) {
+        $('#gh-lang span').textContent = option.textContent;
+        langButton.setAttribute('aria-label', tr('nav.locale', { language: option.textContent }));
+      }
+    }
+  }
+  function toggleMenu(open, index) {
+    menu.hidden = !open;
+    langButton.setAttribute('aria-expanded', String(open));
+    if (open)
+      (index == null ? menu.querySelector('[aria-checked=true]') : menu.children[index]).focus({
+        preventScroll: true,
+      });
+  }
+  $('.langpicker').addEventListener('keydown', (e) => {
+    const n = menu.children.length,
+      index = [...menu.children].indexOf(e.target);
+    if (e.key === 'Escape' && !menu.hidden) {
+      e.preventDefault();
+      toggleMenu(false);
+      langButton.focus();
+      return;
+    }
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+    e.preventDefault();
+    const pos =
+      e.key === 'Home'
+        ? 0
+        : e.key === 'End'
+          ? n - 1
+          : e.key === 'ArrowUp'
+            ? index < 0
+              ? n - 1
+              : (index + n - 1) % n
+            : (index + 1) % n;
+    toggleMenu(true, pos);
+  });
+  $('.langpicker').addEventListener('focusout', (e) => {
+    if (!e.currentTarget.contains(e.relatedTarget)) toggleMenu(false);
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!$('.langpicker').contains(e.target)) toggleMenu(false);
+  });
+  const available = {
+    map: wiki.maps.filter((m) => m.id <= 21).map((m) => m.id),
+    people: Object.keys(wiki.characters),
+  };
+  const people = { pure: new Set(defaultActors), mixed: new Set() };
+  const castleSelected = () =>
+    people.pure.size === defaultActors.length && defaultActors.every((n) => people.pure.has(n));
+  const useCastle = () => state.pane === 'pure' && castleSelected();
+  const choices = {
+    map: new Set([2]),
+    get people() {
+      return people[state.pane];
+    },
+  };
+  const info = $('#castle-info'),
+    tip = $('#castle-tip');
+  function explainCastle(show) {
+    tip.hidden = !show;
+    info.setAttribute('aria-expanded', String(show));
+  }
+  info.onpointerenter = (e) => {
+    if (e.pointerType === 'mouse') explainCastle(true);
+  };
+  info.onpointerleave = (e) => {
+    if (e.pointerType === 'mouse') explainCastle(false);
+  };
+  info.onfocus = () => {
+    if (info.matches(':focus-visible')) explainCastle(true);
+  };
+  info.onblur = () => explainCastle(false);
+  info.onclick = (e) => {
+    e.stopPropagation();
+    explainCastle(e.pointerType === 'mouse' || !e.detail || tip.hidden);
+  };
+  document.addEventListener('pointerdown', (e) => {
+    if (!tip.hidden && !info.contains(e.target) && !tip.contains(e.target)) explainCastle(false);
+  });
+
+  const area = (id) => wiki.maps.find((m) => m.id === id);
+  const localName = (n) => localized(n, cards.find((c) => c.name === n)?.title.split('】')[1] ?? n);
+  let loanLevel = 100,
+    allowLoan = true,
+    choosing = '';
+  const labels = { map: (n) => area(n).nameJa, people: localName };
+  function cancel() {
+    if (job) {
+      job.worker.terminate();
+      job = null;
+    }
+  }
+  function discard(mode) {
+    if (job?.mode === mode) cancel();
+    results[mode]?.worker.terminate();
+    delete results[mode];
+    computed.delete(mode);
+    stale.delete(mode);
+    $('#status').textContent = '';
+  }
+  function clearResults() {
+    discard('pure');
+    discard('mixed');
+    openedSources.clear();
+  }
+  const skillRules = ['all', 'some'];
+  const makeSkills = () => ({
+    all: new Set(),
+    some: new Set(),
+    enabled: { all: false, some: false },
+    expanded: { all: false, some: false },
+    weight: { ...preset },
+    weighted: false,
+  });
+  const settings = { mixed: makeSkills(), pure: makeSkills() };
+  let filter = settings[state.pane];
+  const skillGroups = $('#skill-groups');
+  const ruleControls = {};
+  for (const rule of skillRules) {
+    const group = part('div', 'skill-group'),
+      bar = part('div', 'bar'),
+      label = part('label', 'cost'),
+      enable = part('input', ''),
+      name = part('span', ''),
+      summary = part('span', 'skill-summary'),
+      clear = part('button', 'link'),
+      fold = part('button', 'skill-fold'),
+      items = part('div', 'skill-items');
+    group.dataset.rule = rule;
+    enable.type = 'checkbox';
+    enable.dataset.sfilter = rule;
+    summary.id = 'skill-summary-' + rule;
+    enable.setAttribute('aria-describedby', summary.id);
+    items.id = 'skill-items-' + rule;
+    items.setAttribute('role', 'group');
+    fold.setAttribute('aria-controls', items.id);
+    fold.dataset.foldSkills = rule;
+    clear.dataset.clearSkills = rule;
+    enable.addEventListener('change', () => {
+      filter.enabled[rule] = enable.checked;
+      filter.expanded[rule] = enable.checked;
+      if (filter[rule].size) invalidateSkills();
+      render();
+    });
+    label.append(enable, name);
+    bar.append(label, clear, summary, fold);
+    group.append(bar, items);
+    skillGroups.append(group);
+    ruleControls[rule] = { enable, name, summary, clear, fold, items };
+  }
+  function invalidateSkills() {
+    discard(state.pane);
+  }
+  const skillName = (k) => localized(meta[k][0], meta[k][1]);
+  const skillKeys = Object.keys(meta);
+  const skillIcon = (k, color = '白') =>
+    '../public/images/skills/' +
+    (k.startsWith('事件发生率') ? '事件发生率' : k + (meta[k][2] ? '-' + color : '')) +
+    '.png';
+  function conditionLabel(button, full, short) {
+    button.replaceChildren(part('span', 'choice-full', full), part('span', 'choice-short', short));
+    button.setAttribute('aria-label', full);
+  }
+  function paintSkills() {
+    filter = settings[state.pane];
+    const scoring = choosing === 'scoring',
+      weighted = filter.weighted,
+      mixed = state.pane === 'mixed';
+    const b = $('[data-choose=skills]'),
+      box = $('#gh-skills'),
+      open = choosing === 'skills';
+    b.hidden = false;
+    b.setAttribute('aria-expanded', String(open));
+    box.hidden = !open && !scoring;
+    const scoringButton = $('[data-choose=scoring]');
+    scoringButton.setAttribute('aria-expanded', String(scoring));
+    const status = weighted ? ' ON' : ' OFF';
+    conditionLabel(scoringButton, tr('skill.score') + status, tr('skill.scoreShort') + status);
+    scoringButton.classList.toggle('active-score', weighted);
+    const n = new Set(skillRules.flatMap((rule) => filter.enabled[rule] ? [...filter[rule]] : [])).size;
+    const suffix = n ? ' ' + n : '';
+    conditionLabel(b, tr('skill.filter') + suffix, tr('skill.filterShort') + suffix);
+    const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('width', 13);
+    icon.setAttribute('height', 13);
+    icon.setAttribute('viewBox', '0 0 16 16');
+    icon.setAttribute('aria-hidden', 'true');
+    const funnel = document.createElementNS(icon.namespaceURI, 'path');
+    funnel.setAttribute('d', 'M1 2H15L9.5 8.5V13L6.5 14V8.5Z');
+    funnel.setAttribute('fill', 'currentColor');
+    icon.append(funnel);
+    b.prepend(icon);
+    if (box.hidden) return;
+    skillGroups.hidden = scoring;
+    if (!scoring) {
+      for (const rule of skillRules) {
+        const { enable, name, summary, clear, fold, items } = ruleControls[rule];
+        const active = filter.enabled[rule], expanded = active && filter.expanded[rule];
+        const title = rule === 'all' ? tr('skill.all') : tr('skill.any');
+        enable.checked = active;
+        name.textContent = title;
+        summary.hidden = fold.hidden = !active;
+        summary.textContent = active ? [...filter[rule]].map(skillName).join('・') : '';
+        summary.classList.toggle('long', summary.textContent.length > (expanded ? 12 : 17));
+        clear.hidden = !expanded;
+        clear.disabled = !filter[rule].size;
+        clear.textContent = tr('skill.clear');
+        clear.setAttribute('aria-label', tr('skill.clearTip', { group: title }));
+        fold.setAttribute('aria-expanded', String(expanded));
+        fold.setAttribute('aria-label', tr('skill.groups', { group: title }));
+        items.hidden = !expanded;
+        items.setAttribute('aria-label', title);
+        if (expanded) paintSkillItems(items, rule);
+        else items.replaceChildren();
+      }
+    }
+    $('#skill-help').textContent = tr('skill.list');
+    $('#gh-wlabel').hidden = !scoring;
+    $('#gh-wlabel span').textContent = tr('skill.enable');
+    $('#score-reset').hidden = !scoring || !weighted;
+    $('#score-reset').textContent = tr('skill.reset');
+    $('#gh-useweights').checked = weighted;
+    $('#score-rule').hidden = !scoring || !weighted;
+    $('#score-rule').textContent = !mixed
+      ? tr('skill.tieScore')
+      : state.sort === 'skill'
+        ? tr('skill.sortDescription')
+        : tr('skill.tieCost');
+    const items = $('#gh-skitems');
+    items.hidden = !scoring || !weighted;
+    if (items.hidden) items.replaceChildren();
+    else paintSkillItems(items);
+  }
+  function paintSkillItems(items, rule) {
+    items.replaceChildren();
+    for (const k of skillKeys) {
+      const label = skillName(k),
+        img = part('img', ''),
+        wrap = part('label', 'cursor-interaction'),
+        input = part('input', '');
+      img.alt = '';
+      img.src = skillIcon(k);
+      wrap.title = localized(meta[k][3] + ' · ' + meta[k][5], meta[k][4] + ' · ' + meta[k][6]);
+      if (!rule) {
+        input.type = 'number';
+        input.value = filter.weight[k] || 0;
+        input.step = 1;
+        input.addEventListener('input', () => {
+          filter.weight[k] = Number.isSafeInteger(input.valueAsNumber) ? input.valueAsNumber : 0;
+          save();
+          paintCache();
+          if (filter.weighted) {
+            invalidateSkills();
+            preview();
+            $('#gh-run').disabled = false;
+            $('#cancel').hidden = true;
+            $('#gh-run').textContent = tr('calc.run');
+          }
+        });
+        wrap.append(img, label, input);
+      } else {
+        input.type = 'checkbox';
+        input.dataset.skillKey = k;
+        input.checked = filter[rule].has(k);
+        input.addEventListener('change', () => {
+          const list = filter[rule];
+          input.checked ? list.add(k) : list.delete(k);
+          invalidateSkills();
+          render();
+          items
+            .querySelector('[data-skill-key="' + k + '"]')
+            .focus({ preventScroll: true });
+        });
+        wrap.append(input, img, label);
+      }
+      items.append(wrap);
+    }
+  }
+  $('#gh-useweights').addEventListener('change', (e) => {
+    filter.weighted = e.target.checked;
+    if (!filter.weighted && state.pane === 'mixed') state.sort = 'fees';
+    invalidateSkills();
+    render();
+  });
+  function paintChoices() {
+    paintSkills();
+    info.hidden = !useCastle();
+    if (info.hidden) explainCastle(false);
+    info.setAttribute('aria-label', tr('castle.why'));
+    tip.textContent = tr('castle.description');
+    for (const k of ['map', 'people']) {
+      const open = choosing === k,
+        box = $('#gh-' + k),
+        toggle = $('[data-choose="' + k + '"]');
+      const count = choices[k].size;
+      const selected =
+        count === 1
+          ? labels[k]([...choices[k]][0])
+          : !count || count === available[k].length
+            ? count
+              ? tr('choice.allSelected')
+              : tr('choice.any')
+            : count + (k === 'people' ? tr('choice.peopleUnit') : tr('choice.mapUnit'));
+      const castle = k === 'people' && useCastle();
+      const label = k === 'map' ? tr('choice.map') : tr('choice.person');
+      const compact = k === 'map' ? tr('choice.mapCount', { count }) : tr('choice.personCount', { count });
+      toggle.replaceChildren(
+        part('span', 'choice-full', label + ' · ' + (castle ? tr('castle.preset') : selected)),
+        part('span', 'choice-count', compact),
+      );
+      toggle.setAttribute('aria-expanded', String(open));
+      box.hidden = !open;
+      if (!open) continue;
+      if (!box.children.length) {
+        const actions = part('div', 'bar'),
+          grid = part('div', 'spots');
+        for (const act of ['all', 'clear', 'default']) {
+          const b = part('button', 'cursor-interaction');
+          b.dataset.act = act;
+          actions.append(b);
+        }
+        for (const n of available[k]) {
+          const wrap = part('label', 'cursor-interaction'),
+            b = part('input', ''),
+            text = part('span', '');
+          b.type = 'checkbox';
+          b.dataset.option = n;
+          b.addEventListener('change', () => {
+            if (b.checked) choices[k].add(n);
+            else choices[k].delete(n);
+            if (k === 'people') discard(state.pane);
+            else clearResults();
+            render();
+          });
+          if (k === 'map') text.lang = 'ja';
+          wrap.append(b, text);
+          grid.append(wrap);
+        }
+        box.append(actions, grid);
+      }
+      [...box.querySelectorAll('[data-act]')].forEach(
+        (b, i) => (b.textContent = [tr('choice.all'), tr('choice.clear'), tr('choice.reset')][i]),
+      );
+      if (k === 'people') {
+        const reset = box.querySelector('[data-act=default]');
+        reset.hidden = state.pane !== 'pure';
+        reset.textContent = tr('castle.apply');
+        reset.setAttribute('aria-pressed', String(castle));
+        box.querySelector('[data-act=clear]').setAttribute('aria-pressed', String(!castle && !count));
+      }
+      [...box.querySelectorAll('[data-option]')].forEach((b, i) => {
+        const n = available[k][i];
+        b.nextElementSibling.textContent = labels[k](n);
+        b.checked = choices[k].has(n);
+      });
+    }
+    $('#gh-loan').replaceChildren(
+      part('span', 'choice-full', tr('loan.label') + ' '),
+      'Lv.' + loanLevel + ' ↻',
+    );
+    $('#gh-loan').setAttribute('aria-label', tr('loan.level') + ' Lv.' + loanLevel + ' ↻');
+    $('#gh-loan').disabled = !allowLoan;
+    $('#gh-borrow').checked = allowLoan;
+    $('#loan-options .cost span').textContent = tr('loan.allow');
+  }
+  function routeTitle(p) {
+    return p.locationData.nameJa + '　' + localName(p.person);
+  }
+  function snapshot() {
+    const { pane, lang, rank, fees, sort, goldOnly } = state;
+    const filters = {};
+    for (const [k, f] of Object.entries(settings)) {
+      filters[k] = { ...f, all: [...f.all], some: [...f.some] };
+    }
+    return JSON.stringify({
+      ...io.format(state.box, state.order),
+      pane,
+      lang,
+      rank,
+      fees,
+      sort,
+      goldOnly,
+      filters,
+      loanLevel,
+      allowLoan,
+      ignoreFee,
+      threshold: $('#threshold').value,
+      budget: $('#budget').value,
+      map: [...choices.map],
+      people: [...people.pure],
+      mixedPeople: [...people.mixed],
+      castlePreset: castleSelected(),
+      must: [...required],
+      numbers: options.showNumber,
+    });
+  }
+  function restore() {
+    let value;
+    try {
+      value = localStorage.getItem(storageKey);
+    } catch {
+      cacheState = 'off';
+      return;
+    }
+    if (!value) return;
+    try {
+      const c = JSON.parse(value);
+      if (typeof c.ids !== 'string' || typeof c.levels !== 'string') throw Error();
+      const { order, next } = parse(c.ids, c.levels);
+      for (const [key, list] of Object.entries({
+        map: available.map,
+        people: available.people,
+        must: cards.filter((c) => c.gold).map((c) => c.id),
+      })) {
+        if (!Array.isArray(c[key]) || c[key].some((v) => !list.includes(v))) throw Error();
+      }
+      for (const mode of ['pure', 'mixed']) {
+        const f = c.filters[mode];
+        for (const group of ['all', 'some'])
+          if (!Array.isArray(f[group]) || f[group].some((k) => !skillKeys.includes(k))) throw Error();
+        if (!f.weight || Object.values(f.weight).some((n) => !Number.isSafeInteger(n))) throw Error();
+      }
+      state.box = next;
+      state.order = order;
+      for (const [key, allowed] of Object.entries({
+        pane: ['pure', 'mixed'],
+        rank: ['score', 'fees'],
+        sort: ['fees', 'skill'],
+        lang: ['zh', 'ja'],
+      })) {
+        if (allowed.includes(c[key])) state[key] = c[key];
+      }
+      for (const key of ['fees', 'goldOnly']) state[key] = !!c[key];
+      for (const m of ['pure', 'mixed']) {
+        const f = c.filters[m];
+        const restored = makeSkills();
+        for (const rule of skillRules) {
+          restored[rule] = new Set(f[rule]);
+          // Before the enable checkboxes, any populated group was active.
+          restored.enabled[rule] = f.enabled?.[rule] === undefined ? f[rule].length > 0 : f.enabled[rule] === true;
+          restored.expanded[rule] = restored.enabled[rule] && f.expanded?.[rule] === true;
+        }
+        restored.weight = { ...preset, ...f.weight };
+        restored.weighted = f.weighted === true;
+        settings[m] = restored;
+      }
+      if (!settings.mixed.weighted) state.sort = 'fees';
+      choices.map = new Set(c.map);
+      // The first cache format shared one list. Its default was the 12 castle characters.
+      const previousDefault =
+        c.people.length === defaultActors.length && defaultActors.every((n) => c.people.includes(n));
+      // Earlier versions stored the active preset as an empty list with a flag.
+      people.pure = new Set(c.castlePreset ? defaultActors : c.people);
+      const mixedPeople = Array.isArray(c.mixedPeople) ? c.mixedPeople : previousDefault ? [] : c.people;
+      people.mixed = new Set(mixedPeople.filter((n) => available.people.includes(n)));
+      for (const id of c.must) required.add(id);
+      if (nums.includes(c.loanLevel)) loanLevel = c.loanLevel;
+      allowLoan = c.allowLoan !== false;
+      ignoreFee = c.ignoreFee !== false;
+      options.showNumber = !!c.numbers;
+      if (c.budget !== '' && Number.isSafeInteger(+c.budget) && +c.budget >= 0) $('#budget').value = c.budget;
+      if (c.threshold !== '' && Number.isFinite(+c.threshold) && +c.threshold >= 0)
+        $('#threshold').value = c.threshold;
+      lastSaved = value;
+    } catch {
+      cacheState = 'invalid';
+    }
+  }
+  function save() {
+    if (cacheState === 'invalid') return;
+    const value = snapshot();
+    if (value === lastSaved) return;
+    try {
+      localStorage.setItem(storageKey, value);
+      lastSaved = value;
+      cacheState = 'ok';
+    } catch {
+      cacheState = 'off';
+    }
+  }
+  function paintCache() {
+    $('#cache-note').textContent =
+      cacheState === 'ok'
+        ? tr('cache.saved')
+        : cacheState === 'off'
+          ? tr('cache.unavailable')
+          : tr('cache.invalid');
+    $('#cache-note').classList.toggle('warning', cacheState !== 'ok');
+  }
+  // Inventory edits and older caches can also make a previous selection invalid.
+  function reconcileRequired() {
+    let canBorrow = allowLoan;
+    for (const id of required) {
+      if (owns(id)) continue;
+      if (canBorrow) canBorrow = false;
+      else {
+        required.delete(id);
+        mustAdjusted = true;
+      }
+    }
+  }
+  function mustError(ids) {
+    if (ids.length > 5) return tr('calc.tooManyRequired');
+    if (ids.filter((id) => !owns(id)).length > Number(allowLoan)) return tr('calc.tooManyLoan');
+    return '';
+  }
+  function paintMust() {
+    const host = $('#must-items'),
+      unowned = $('#must-unowned'),
+      note = $('#must-note'),
+      mark = unowned.querySelector('svg'),
+      term = searchTerm($('#must-search').value);
+    note.classList.remove('warning');
+    note.textContent = tr('must.description');
+    host.replaceChildren();
+    unowned.hidden = true;
+    for (const c of cards) {
+      if (!c.gold || (!allowLoan && !owns(c.id)) || !matches(c, term)) continue;
+      const label = part('label', ''),
+        cb = part('input', ''),
+        pic = part('img', '');
+      pic.loading = 'lazy';
+      pic.src = c.image;
+      pic.alt = '';
+      cb.type = 'checkbox';
+      cb.checked = required.has(c.id);
+      cb.dataset.must = c.id;
+      cb.addEventListener('change', () => {
+        const error = cb.checked && mustError([...required, c.id]);
+        if (error) {
+          cb.checked = false;
+          note.textContent = error;
+          note.classList.add('warning');
+          return;
+        }
+        mustAdjusted = false;
+        if (cb.checked) required.add(c.id);
+        else required.delete(c.id);
+        discard('pure');
+        render();
+        host.querySelector('[data-must="' + c.id + '"]')?.focus({ preventScroll: true });
+      });
+      const thumbnail = part('span', 'must-thumbnail');
+      thumbnail.append(pic);
+      if (!owns(c.id)) {
+        unowned.hidden = false;
+        thumbnail.append(mark.cloneNode(true));
+        label.title = tr('picker.unowned');
+        cb.setAttribute('aria-describedby', unowned.id);
+      }
+      label.append(cb, thumbnail, caption(c));
+      host.append(label);
+    }
+    if (!host.children.length) host.textContent = tr('must.empty');
+  }
+  $('#must-search').oninput = paintMust;
+  function paintSettings(set, mixed) {
+    document.documentElement.lang = root.lang;
+    document.title = tr('app.title') + ' · shoot300k';
+    $('.gold').setAttribute('aria-label', $('h2').textContent);
+    set('#old-site', tr('nav.legacy'));
+    $('#pure-options').hidden = mixed;
+    $('#mixed-options').hidden = !mixed;
+    $('#gh-free-check').checked = ignoreFee;
+    $('#budget-control').hidden = ignoreFee;
+    $('[data-step=up]').setAttribute('aria-label', tr('budget.more'));
+    $('[data-step=down]').setAttribute('aria-label', tr('budget.less'));
+    $('#budget').disabled = ignoreFee;
+    $('#budget-label').htmlFor = ignoreFee ? 'gh-free-check' : 'budget';
+    set('#gh-free span', tr('budget.unlimited'));
+    set('#threshold-label', tr('pure.minimum'));
+    $('#budget-label').replaceChildren(flowerBadge('', tr('budget.available')));
+    $('[data-sort=fees]').replaceChildren(flowerBadge(tr('sort.fees')));
+    set('[data-sort=skill]', tr('sort.skills'));
+    $('[data-sort=skill]').disabled = !settings.mixed.weighted;
+    $('#gh-pricing').checked = state.fees;
+    $('#pure-sort').hidden = !state.fees;
+    const must = $('[data-choose=must]'),
+      open = choosing === 'must';
+    must.hidden = mixed;
+    must.setAttribute('aria-expanded', String(open));
+    conditionLabel(
+      must,
+      required.size ? tr('must.count', { count: required.size }) : tr('must.label'),
+      tr('must.labelShort') + (required.size ? ' ' + required.size : ''),
+    );
+    set('#must-update', mustAdjusted ? tr('must.adjusted') : '');
+    set('#must-unowned span', tr('picker.unowned'));
+    $('#gh-must').hidden = !open;
+    set('#must-clear', tr('must.clear'));
+    $('#must-search').placeholder = tr('must.placeholder');
+    $('#must-search').setAttribute('aria-label', $('#must-search').placeholder);
+    if (open) paintMust();
+    set('#cancel', tr('calc.stop'));
+    $('#cancel').hidden = !job || job.mode !== state.pane;
+    $('#gh-run').disabled = !!job && job.mode === state.pane;
+    $('#status').hidden = !!job && job.mode !== state.pane;
+  }
+  $('#gh-free-check').onchange = (e) => {
+    ignoreFee = e.target.checked;
+    discard('mixed');
+    render();
+  };
+  for (const key of ['budget', 'threshold'])
+    $('#' + key).oninput = () => {
+      discard(key === 'budget' ? 'mixed' : 'pure');
+      preview();
+      save();
+      paintCache();
+      $('#gh-run').textContent = tr('calc.run');
+      $('#gh-run').disabled = false;
+      $('#cancel').hidden = true;
+    };
+  function parameters() {
+    return {
+      box: state.box,
+      threshold: Math.round($('#threshold').valueAsNumber * 10000),
+      limit: ignoreFee ? Infinity : $('#budget').valueAsNumber,
+      sort: state.sort,
+      rank: state.rank,
+      fees: state.fees,
+      loanLevel,
+      allowLoan,
+      filter: settings[state.pane],
+      must: [...required],
+      maps: [...choices.map],
+      people: [...choices.people],
+    };
+  }
+  function runSearch() {
+    const mode = state.pane,
+      pure = mode === 'pure',
+      opt = parameters();
+    const eligible = cards.filter((c) => owns(c.id) && (!pure || c.gold)).length;
+    const shortage = (allowLoan ? 4 : 5) - eligible;
+    const status = $('#status');
+    if (job) discard(job.mode);
+    discard(mode);
+    if (shortage > 0) {
+      status.textContent = pure
+        ? tr('calc.shortagePure', { shortage })
+        : tr('calc.shortageMixed', { shortage });
+      return;
+    }
+    const error = pure && mustError(opt.must);
+    if (error) {
+      status.textContent = error;
+      return;
+    }
+    mustAdjusted = false;
+    $('#must-update').textContent = '';
+    if (
+      pure
+        ? !(opt.threshold >= 0 && Number.isSafeInteger(opt.threshold))
+        : !(opt.limit >= 0 && (ignoreFee || Number.isSafeInteger(opt.limit)))
+    ) {
+      status.textContent = pure ? tr('calc.invalidMinimum') : tr('calc.invalidBudget');
+      return;
+    }
+    choosing = '';
+    const r = { mode, ctx: createContext(data, opt), section: 'direct', start: 0, open: 0, scroll: 0 };
+    try {
+      r.worker = new Worker(new URL('worker.mjs', import.meta.url), { type: 'module' });
+    } catch {
+      status.textContent = tr('calc.worker');
+      return;
+    }
+    r.evaluate = routeEvaluator(r.ctx);
+    r.worker.onerror = (e) => failed(r, e.message);
+    r.worker.onmessage = ({ data: message }) => {
+      if (job !== r) return;
+      if (message.error) {
+        failed(r, message.error);
+        return;
+      }
+      if (message.progress) {
+        const { done, total, found } = message.progress;
+        status.textContent =
+          tr('calc.progress') + Math.floor((done * 100) / total) + '% · ' + found + tr('calc.teamUnit');
+        return;
+      }
+      Object.assign(r, message);
+      job = null;
+      results[mode] = r;
+      computed.add(mode);
+      status.textContent = '';
+      if (!pure && !r.meta.total && r.meta.external && r.section === 'direct') {
+        requestPage(r, 0, 'external');
+        return;
+      }
+      render();
+    };
+    requestPage(r, 0, 'direct', { data, options: opt });
+  }
+  function failed(r, error) {
+    console.error(error);
+    discard(r.mode);
+    render();
+    $('#status').textContent = tr('calc.failed');
+  }
+  function requestPage(r, start, section, extra = {}) {
+    if (job && job !== r) discard(job.mode);
+    job = r;
+    r.open = 0;
+    r.scroll = 0;
+    $('#status').textContent = tr('calc.busy');
+    $('#gh-run').disabled = true;
+    $('#cancel').hidden = false;
+    r.worker.postMessage({ mode: r.mode, start, size: pageSize, section, ...extra });
+  }
+
+  $('#gh-borrow').addEventListener('change', (e) => {
+    allowLoan = e.target.checked;
+    mustAdjusted = false;
+    clearResults();
+    render();
+  });
+  root.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !tip.hidden) {
+      explainCastle(false);
+      e.preventDefault();
+      return;
+    }
+    if (e.key !== 'Escape' || !choosing || !menu.hidden || $('#gh-guide').open || view !== 'calc') return;
+    const trigger = $('[data-choose="' + choosing + '"]');
+    choosing = '';
+    paintChoices();
+    $('#gh-must').hidden = true;
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.focus({ preventScroll: true });
+    e.preventDefault();
+  });
+  function japanese(cls, value) {
+    const s = part('span', cls, value);
+    s.lang = 'ja';
+    return s;
+  }
+  const sourceNames = () => ({
+    success: tr('source.success'),
+    spot: tr('source.spot'),
+    person: tr('source.person'),
+  });
+  function sourceIcon(kind) {
+    if (kind === 'success') {
+      const star = part('span', 'source-star', '★');
+      star.setAttribute('aria-hidden', 'true');
+      return star;
+    }
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svg.namespaceURI, 'path');
+    path.setAttribute(
+      'd',
+      {
+        spot: 'M8 15S2.4 9.4 2.4 6.4a5.6 5.6 0 0 1 11.2 0C13.6 9.4 8 15 8 15ZM8 4.1a2.3 2.3 0 1 0 .01 4.6A2.3 2.3 0 0 0 8 4.1Z',
+        person: 'M8 1a3.4 3.4 0 1 0 .01 6.8A3.4 3.4 0 0 0 8 1ZM1.8 14.7a6.2 5.7 0 0 1 12.4 0Z',
+        lock: 'M3 7H4V5a4 4 0 0 1 8 0v2h1v8H3ZM6 7h4V5a2 2 0 0 0-4 0Z',
+      }[kind],
+    );
+    path.setAttribute('fill-rule', 'evenodd');
+    svg.append(path);
+    return svg;
+  }
+  function trait(text, kinds = [], locked = false) {
+    const id = wiki.traitIds[text],
+      color = goldTypes[id]?.[0] || 6;
+    const el = part(
+      'span',
+      'token tone' + color + ' ' + (kinds.length > 1 ? 'overlap' : kinds[0] || 'internal'),
+    );
+    const names = sourceNames(),
+      colorName = tr('trait.colors')[color];
+    el.setAttribute('role', 'img');
+    el.setAttribute(
+      'aria-label',
+      [text, colorName, ...kinds.map((k) => names[k]), locked ? tr('trait.unlock') : '']
+        .filter(Boolean)
+        .join('、'),
+    );
+    for (const kind of kinds) el.append(sourceIcon(kind));
+    if (locked) el.append(sourceIcon('lock'));
+    el.append(japanese('', text));
+    return el;
+  }
+  function traitSet(path, list) {
+    const group = part('span', 'tagset');
+    for (const name of list) {
+      const kinds = new Set(path.events.filter((e) => e.trait === name).map((e) => e.kind));
+      if (path.locationData.success.includes(name)) kinds.add('success');
+      group.append(trait(name, [...kinds]));
+    }
+    return group;
+  }
+  function keyForSources() {
+    const key = part('span', 'keys');
+    for (const [kind, label] of Object.entries(sourceNames())) {
+      const item = part('span', 'symbol ' + kind);
+      item.append(sourceIcon(kind), label);
+      key.append(item);
+    }
+    return key;
+  }
+  function heading(path) {
+    const head = part('div', 'route-head');
+    const name = part('span', 'tagset', tr('source.recommend') + routeTitle(path));
+    name.append(trait(path.target, ['person']));
+    head.append(name);
+    return head;
+  }
+  function sources(path, key) {
+    const { locationData } = path,
+      box = part('div', 'routes'),
+      more = part('details', 'more');
+    more.append(part('summary', 'cursor-interaction', tr('source.more')));
+    more.open = openedSources.has(key);
+    more.addEventListener('toggle', () => {
+      if (more.isConnected) more.open ? openedSources.add(key) : openedSources.delete(key);
+    });
+    const success = part('div', 'ep');
+    const gifts = part('span', 'tagset');
+    for (const reward of locationData.success) gifts.append(trait(reward, ['success']));
+    const label = part('span', 'source symbol success-label');
+    label.append(sourceIcon('success'), sourceNames().success);
+    success.append(label, japanese('ep-title', locationData.nameJa), gifts);
+    box.append(success);
+    for (const event of path.events) {
+      const row = part('div', 'ep' + (event.choice ? ' branch' : ''));
+      row.append(part('span', 'source', sourceNames()[event.kind]), japanese('ep-title', event.title));
+      if (event.choice) row.append(japanese('option', event.optionJa));
+      row.append(trait(event.trait, [event.kind]));
+      (event.choice ? box : more).append(row);
+    }
+    if (more.childElementCount > 1) box.append(more);
+    return box;
+  }
+  function writeName(el, c) {
+    const work = part('span', 'work', '【' + titleOf(c) + '】');
+    work.lang = 'ja';
+    el.replaceChildren(work, part('span', 'person', actor(c)));
+  }
+  const cycle = (v) => (v === 100 ? 75 : v + 5);
+
+  const owns = (i, box = state.box) => Object.hasOwn(box, i);
+  const current = () => ids.filter((i) => owns(i));
+  const stringify = (mode) => io.format(state.box, state.order)[mode === 'old' ? 'ids' : 'levels'];
+  const parse = (top, lower) => io.parse(top, lower, state.box, tr);
+  function compareButton(team) {
+    const b = part('button', 'compare-btn cursor-interaction', tr('result.compare'));
+    b.addEventListener('click', () => {
+      pinned = team;
+      view = 'pick';
+      state.editor = 'tier';
+      message = null;
+      search.value = '';
+      selected.clear();
+      resetLevels();
+    });
+    return b;
+  }
+  function refreshPinned() {
+    if (!pinned || view !== 'pick') return;
+    const box = $('#gh-pinned');
+    box.replaceChildren();
+    const invalid = pinned.ids.some((id) => id !== pinned.loan && !owns(id));
+    const cur = invalid ? null : refreshRow(pinned);
+    for (const id of pinned.ids)
+      if (owns(id) || id === pinned.loan) box.append(member(id, id === pinned.loan, 'pin'));
+    if (cur) {
+      const line = part('p', 'pin-line', points(cur.score) + '　');
+      if (!cur.parts || state.fees) line.append(flowers(cur.fee));
+      box.append(line);
+    } else box.append(part('p', 'pin-line', tr('result.changed')));
+  }
+  const upper = $('#gh-out'),
+    lower = $('#gh-levels'),
+    report = $('#gh-report');
+  function preview() {
+    const changedLevels = lower.value !== stringify('levels');
+    editing = changedLevels || upper.value !== stringify('old');
+    pending = null;
+    if (editing) {
+      try {
+        pending = parse(upper.value, changedLevels ? lower.value : undefined);
+        report.textContent = pending.text;
+      } catch (e) {
+        report.textContent = e.message;
+      }
+    } else report.textContent = '';
+    $('#gh-actions').hidden = !editing;
+    $('#gh-apply').disabled = !pending;
+    for (const b of root.querySelectorAll('[data-pane],[data-editor],[data-id],#gh-only,[data-view]'))
+      b.disabled = editing;
+    $('#gh-undo').disabled = editing || !undo.length;
+    for (const b of root.querySelectorAll('[data-copy]'))
+      b.disabled = editing || !$('#' + b.dataset.copy).value;
+    $('#gh-submit').hidden = editing;
+    $('#gh-result').hidden = editing || view !== 'calc' || !computed.has(state.pane);
+  }
+  function part(kind, cls, text) {
+    const node = document.createElement(kind);
+    node.className = cls;
+    if (text != null) node.append(text);
+    return node;
+  }
+  const guide = $('#gh-guide'),
+    tabs = $('#guide-tabs'),
+    panels = $('#gh-guide-items'),
+    skip = $('#guide-skip');
+  const skipKey = 'shoot300k.gold.skipHelp';
+  function readGuidePreference() {
+    try {
+      return localStorage.getItem(skipKey) === '1';
+    } catch {
+      return false;
+    }
+  }
+  skip.onchange = () => {
+    const warning = $('#guide-warning');
+    try {
+      localStorage.setItem(skipKey, skip.checked ? '1' : '0');
+      warning.hidden = true;
+    } catch {
+      skip.checked = readGuidePreference();
+      warning.hidden = false;
+      warning.textContent = tr('help.saveError');
+    }
+  };
+  function selectGuideTab(tab) {
+    for (const button of tabs.children) {
+      const active = tab === button;
+      button.tabIndex = active ? 0 : -1;
+      button.setAttribute('aria-selected', String(active));
+      const panel = $('#' + button.getAttribute('aria-controls'));
+      panel.hidden = !active;
+      if (active) panel.scrollTop = 0;
+    }
+  }
+  tabs.onkeydown = (e) => {
+    const buttons = [...tabs.children],
+      index = buttons.indexOf(e.target);
+    if (index < 0) return;
+    const next = {
+      ArrowLeft: (index + buttons.length - 1) % buttons.length,
+      ArrowRight: (index + 1) % buttons.length,
+      Home: 0,
+      End: buttons.length - 1,
+    }[e.key];
+    if (next === undefined) return;
+    e.preventDefault();
+    selectGuideTab(buttons[next]);
+    buttons[next].focus();
+  };
+  function guideLink(href, label) {
+    const a = part('a', '', label + ' ↗');
+    a.href = href;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    return a;
+  }
+  function guideList(...lines) {
+    const list = part('ul', 'guide-list');
+    for (const line of lines) list.append(part('li', '', line));
+    return list;
+  }
+  function scoreTable(headers, rows) {
+    const table = part('table', 'guide-scores');
+    const header = table.createTHead().insertRow();
+    for (const value of headers) {
+      const th = part('th', '', value);
+      th.scope = 'col';
+      header.append(th);
+    }
+    const body = table.createTBody();
+    for (const row of rows) {
+      const line = body.insertRow();
+      for (const value of row) line.insertCell().textContent = typeof value === 'number' ? fmt(value) : value;
+    }
+    return table;
+  }
+  function scoreGuide() {
+    const result = part('div', '');
+    result.append(
+      scoreTable(
+        [tr('score.trait'), tr('score.standard'), tr('score.pink')],
+        [
+          [tr('score.silver'), silverBase, silverBase],
+          [tr('score.gold'), goldBase, goldBase],
+        ],
+      ),
+      part('p', 'hint', tr('score.unique')),
+    );
+    return result;
+  }
+  function sameColorTable(groups, cumulative, base) {
+    const table = scoreTable(
+      [tr('score.count'), tr('score.perGroup'), tr('score.totalBonus'), tr('score.totalBase')],
+      groups.slice(3).map((reward, index) => {
+        const n = index + 3;
+        return [n, reward, cumulative[n], n * base];
+      }),
+    );
+    table.classList.add('guide-same');
+    return table;
+  }
+  function goldGuide() {
+    const result = part('div', '');
+    const details = part('details', 'guide-math');
+    details.append(
+      part('summary', '', tr('score.example')),
+      part('p', '', tr('score.exampleText')),
+      part(
+        'p',
+        '',
+        '10 × ' +
+          fmt(goldGroups[3]) +
+          ' ＋ 5 × ' +
+          fmt(goldGroups[4]) +
+          ' ＋ ' +
+          fmt(goldGroups[5]) +
+          ' ＝ ' +
+          fmt(sameGold[5]),
+      ),
+    );
+    result.append(sameColorTable(goldGroups, sameGold, goldBase), details);
+    return result;
+  }
+  function crossGuide() {
+    const result = part('div', '');
+    const example = part('div', 'tagset guide-cross');
+    example.append(trait('正義'), '＋', trait('自然'), '＋', trait('信頼'), ' → ＋' + fmt(crossBonus));
+    result.append(tr('score.crossRule', { bonus: fmt(crossBonus) }), example);
+    return result;
+  }
+  function requirementExample() {
+    const result = part('div', 'guide-requirements');
+    const text = tr('help.requirementsText', { both: tr('coverage.both') });
+    const sources = new Map([['優雅', 'person'], ['自然', 'success'], ['勇気', 'spot'], ['残酷', 'spot']]);
+    for (const line of text.split('\n')) {
+      const row = part('div', '');
+      for (const word of line.split(/(「[^」]+」)/)) {
+        const names = word.slice(1, -1).split('＋');
+        if (!word.startsWith('「') || !names.every((name) => sources.has(name))) {
+          row.append(word);
+          continue;
+        }
+        const group = part('span', 'guide-pair');
+        for (const name of names) {
+          if (group.childElementCount) group.append('＋');
+          group.append(trait(name, [sources.get(name)]));
+        }
+        row.append(group);
+      }
+      result.append(row);
+    }
+    return result;
+  }
+  function traitExamples() {
+    const result = part('div', 'guide-traits');
+    const names = sourceNames();
+    const examples = [
+      [trait('勝利'), tr('trait.base')],
+      [trait('誠実', [], true), tr('trait.lockedHelp')],
+      [trait('神聖', ['success']), names.success],
+      [trait('勇気', ['spot']), names.spot],
+      [trait('幸運', ['person']), names.person],
+      [trait('神聖', ['success', 'person']), tr('trait.repeated')],
+    ];
+    for (const [badge, label] of examples) result.append(badge, part('span', '', label));
+    return result;
+  }
+  function showGuide(initial = 'start') {
+    tabs.replaceChildren();
+    panels.replaceChildren();
+    function section(id, title, entries) {
+      const tab = part('button', '', title),
+        panel = part('dl', '');
+      tab.id = 'guide-tab-' + id;
+      panel.id = 'guide-panel-' + id;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', panel.id);
+      panel.setAttribute('role', 'tabpanel');
+      panel.setAttribute('aria-labelledby', tab.id);
+      panel.tabIndex = 0;
+      for (const [heading, text] of entries) panel.append(part('dt', '', heading), part('dd', '', text));
+      tabs.append(tab);
+      panels.append(panel);
+      return panel;
+    }
+    const notices = catalogs[state.lang]['help.notices'].map(({ text, emphasis }) => {
+      const line = part('span', '', text);
+      if (emphasis) line.append(part('strong', '', emphasis));
+      return line;
+    });
+    const start = section('start', tr('help.start'), [
+      [tr('help.before'), guideList(...notices)],
+      [tr('help.mode'), tr('help.modeText')],
+      [tr('help.choose'), part('span', 'guide-lines', tr('help.chooseText'))],
+      [tr('help.tips'), guideList(tr('help.tipsPure'), tr('help.tipsMixed'), tr('help.tipsMap'))],
+      [tr('help.backup'), tr('help.backupText')],
+    ]);
+    const contact = part('small', 'guide-contact', tr('help.contact'));
+    const email = part('a', '', 'a1sareru[AT]outlook.jp');
+    email.href = 'mailto:a1sareru@outlook.jp';
+    contact.append(email);
+    start.lastElementChild.append(contact);
+    const compatibility = part('div', 'guide-compat');
+    compatibility.append(tr('help.compatText'), part('div', 'guide-links'));
+    compatibility.lastElementChild.append(
+      guideLink('https://a1sareru.github.io/shoot300k/', tr('help.legacy')),
+    );
+    if (state.lang === 'zh')
+      compatibility.lastElementChild.append(
+        guideLink('https://wiki.biligame.com/mahoyaku/Shoot300k', tr('help.bwiki')),
+      );
+    const undoIcon = $('#gh-undo svg').cloneNode(true);
+    undoIcon.classList.add('guide-undo');
+    const batchHelp = part('span', 'guide-batch', tr('help.batchIntro'));
+    batchHelp.append(
+      part('strong', '', tr('help.batchWarning')),
+      tr('help.batchBeforeUndo'),
+      undoIcon,
+      tr('help.batchAfterUndo'),
+    );
+    const importHelp = part('div', '', tr('help.importText'));
+    importHelp.append(part('strong', 'guide-warning', tr('help.importReset')), tr('help.importKeep'));
+    section('cards', tr('help.cards'), [
+      [tr('help.compat'), compatibility],
+      [tr('help.ssr'), tr('help.ssrText')],
+
+      [tr('picker.own'), tr('help.own')],
+      [tr('picker.tier'), tr('help.tier')],
+      [tr('picker.batch'), batchHelp],
+      [flowerBadge(), tr('help.petals')],
+      [tr('help.import'), importHelp],
+    ]);
+    section('points', tr('help.points'), [
+      [tr('help.formula'), tr('help.scope')],
+      [tr('help.base'), scoreGuide()],
+      [tr('help.sameSilver'), sameColorTable(silverGroups, sameSilver, silverBase)],
+      [tr('help.sameGold'), goldGuide()],
+      [tr('help.cross'), crossGuide()],
+    ]);
+    const externalHelp = part('div', '', tr('help.mixedExternal'));
+    const scoreNote = part('strong', 'guide-warning', tr('help.mixedScore'));
+    externalHelp.append(scoreNote);
+    section('teams', tr('help.teams'), [
+      [tr('mode.pure'), guideList(tr('help.pureCards'), tr('help.pureScore'), tr('help.pureCost'), tr('help.pureMust'))],
+      [tr('mode.mixed'), guideList(part('span', 'guide-lines', tr('help.mixedCards')), tr('help.mixedDirect'), externalHelp)],
+      [tr('help.requirements'), requirementExample()],
+      [tr('help.sources'), traitExamples()],
+    ]);
+    const priorities = part('ol', 'guide-list');
+    for (const step of [tr('help.first'), tr('help.second'), tr('help.third')])
+      priorities.append(part('li', '', step));
+    const items = section('skills', tr('help.skills'), [
+      [tr('skill.filter'), tr('help.skillFilter')],
+      [tr('skill.score'), guideList(tr('help.skillScore'), tr('help.skillPure'), tr('help.skillMixed'))],
+      [tr('help.priorities'), priorities],
+    ]);
+    let group = '';
+    for (const k of skillKeys) {
+      const m = meta[k],
+        category = localized(m[3], m[4]);
+      if (group !== category) {
+        group = category;
+        items.append(part('dt', '', tr('help.category') + group));
+      }
+      const row = part('dd', 'skill-definition'),
+        img = part('img', '');
+      img.src = skillIcon(k);
+      img.alt = '';
+      row.append(img, part('b', '', skillName(k)), part('span', '', localized(m[5], m[6])));
+      items.append(row);
+    }
+    $('#guide-again').textContent = tr('help.reopen');
+    $('.guide-foot label span').textContent = tr('help.skip');
+    skip.checked = readGuidePreference();
+    $('#guide-warning').hidden = true;
+    const active = $('#guide-tab-' + initial);
+    selectGuideTab(active);
+    guide.showModal();
+    active.focus({ preventScroll: true });
+  }
+  function skillStrip(c) {
+    const strip = part('span', 'skills');
+    for (const [k, desc, fullName] of c.skills) {
+      const btn = part('button', 'skill cursor-interaction'),
+        img = part('img', '');
+      img.src = skillIcon(k, c.attr);
+      img.alt = '';
+      btn.append(img, skillName(k));
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-label', fullName + ' · ' + skillName(k) + ' · Lv.5 · ' + desc);
+      function close() {
+        const box = btn.closest('.crew');
+        if (!box) return;
+        box.querySelector('.effect')?.remove();
+        for (const b of box.querySelectorAll('.skill')) {
+          b.setAttribute('aria-expanded', 'false');
+          delete b.dataset.keep;
+        }
+      }
+      function show() {
+        if (btn.getAttribute('aria-expanded') === 'true') return;
+        close();
+        const note = part('div', 'effect');
+        note.setAttribute('role', 'status');
+        note.append(
+          part('strong', '', actor(c) + ' · ' + localized(meta[k][3], meta[k][4]) + ' / ' + skillName(k)),
+          japanese('skill-full', '「' + fullName + '」 Lv.5'),
+          japanese('', desc),
+        );
+        const holder = root.clientWidth < 690 ? btn.closest('.roster') : btn.closest('.crew');
+        holder.append(note);
+        btn.setAttribute('aria-expanded', 'true');
+      }
+      btn.addEventListener('pointerenter', (e) => {
+        if (e.pointerType === 'mouse') show();
+      });
+      btn.addEventListener('pointerleave', (e) => {
+        if (e.pointerType === 'mouse' && !btn.dataset.keep && btn.getAttribute('aria-expanded') === 'true')
+          close();
+      });
+      btn.addEventListener('focus', show);
+      btn.addEventListener('blur', () => {
+        if (!btn.dataset.keep && btn.getAttribute('aria-expanded') === 'true') close();
+      });
+      btn.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') close();
+      });
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (btn.dataset.keep) close();
+        else {
+          show();
+          btn.dataset.keep = '1';
+        }
+      });
+      strip.append(btn);
+    }
+    return strip;
+  }
+  function member(id, loan, group) {
+    const c = cards.find((i) => i.id === id),
+      value = loan ? loanLevel : state.box[id];
+    const item = part('div', 'roster'),
+      pic = part('img', '');
+    pic.src = c.image;
+    pic.alt = '';
+    const names = part('div', 'cardname');
+    writeName(names, c);
+    const pair = part('span', 'pair');
+    pair.append(
+      trait(goldTypes[c.a]?.[1] || specialNames[c.a] || c.a),
+      trait(goldTypes[c.b]?.[1] || specialNames[c.b] || c.b, [], value < 100),
+    );
+    names.append(pair);
+    if (group !== 'pin') names.append(skillStrip(c));
+    if (options.showNumber) names.append(part('small', '', '#' + id));
+    let ctl;
+    if (loan) ctl = part('span', 'tap', tr('loan.prefix') + value);
+    else {
+      ctl = part('button', 'tap cursor-interaction' + (value === 100 ? ' done' : ''), 'Lv.' + value + ' ↻');
+      ctl.dataset.bump = String(id);
+      ctl.dataset.group = group;
+      ctl.setAttribute('aria-label', caption(c) + ' Lv.' + value + tr('picker.cycle') + cycle(value));
+      const pips = part('span', 'pipline');
+      pips.setAttribute('aria-hidden', 'true');
+      for (let k = 0; k < 5; k++) pips.append(part('i', k < (value - 75) / 5 ? 'active' : ''));
+      ctl.append(pips);
+    }
+    const link = part('a', 'card-link');
+    link.href = 'https://wiki.biligame.com/mahoyaku/Card_' + id;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.setAttribute('aria-label', caption(c) + ' · BWiki');
+    link.append(pic);
+    item.append(link, names, ctl);
+    return item;
+  }
+  const fmt = (x) => x.toLocaleString('en-US');
+  const points = (x) => tr('score.value', { score: fmt(x) });
+  function flowerBadge(suffix = '', prefix = '') {
+    const el = part('span', 'flower'),
+      img = part('img', '');
+    img.src = 'petal.png';
+    img.alt = '';
+    img.width = 22;
+    img.height = 20;
+    el.title = tr('budget.title');
+    el.append(img, prefix + tr('budget.unit') + suffix);
+    return el;
+  }
+  const flowers = (x) => flowerBadge(' × ' + x);
+  const weightLabel = (n) => tr('skill.value') + n;
+  function action(label, handler, cls = 'link') {
+    const button = part('button', cls, label);
+    button.onclick = (e) => {
+      e.stopPropagation();
+      handler();
+    };
+    return button;
+  }
+  function refreshRow(row) {
+    const ctx = results[state.pane]?.ctx || createContext(data, parameters());
+    const live = { ...ctx, box: state.box };
+    if (row.parts) return { ...row, ...cost(live, row.ids, row.loan, row.index) };
+    const options = plans(live, row.ids, row.loan);
+    const optionsWithin = options.filter((p) => p.fee <= ctx.limit);
+    const best = optionsWithin.sort(
+      (a, b) =>
+        Number(b.score >= TARGET) - Number(a.score >= TARGET) ||
+        (a.score >= TARGET ? a.fee - b.fee : b.score - a.score || a.fee - b.fee),
+    )[0];
+    if (!best) return null;
+    const route = best.score < TARGET ? routeEvaluator(live)(best) : null;
+    return { ...best, ...route, colors: row.colors, weight: row.weight };
+  }
+  function upgradeText(r) {
+    return r.upgrades.length
+      ? r.upgrades
+          .map((id) => {
+            const c = byId.get(id);
+            return r.ids.some((i) => i !== id && byId.get(i).name === c.name) ? caption(c) : actor(c);
+          })
+          .join('、') + ' → Lv.100'
+      : tr('result.current');
+  }
+  function coverage({ count, singles, pairs }) {
+    // Every route here is short of the target before the extra traits.
+    // If every single passes, the pair tally adds no information.
+    if (singles === count) return tr('coverage.anyOne', { count });
+    if (!pairs) return tr('coverage.atLeastThree');
+    const totalPairs = (count * (count - 1)) / 2;
+    const one = singles ? tr('coverage.singles', { singles }) : '';
+    const two =
+      pairs === totalPairs
+        ? singles
+          ? tr('coverage.anyPairWithSingle', { totalPairs })
+          : tr('coverage.anyPair', { count })
+        : tr('coverage.pairs', { pairs, totalPairs });
+    const summary = document.createDocumentFragment();
+    summary.append(tr('coverage.intro', { count }) + one, part('span', 'coverage-pairs', two));
+    return summary;
+  }
+  function externalBlock(ctx, p, key) {
+    const box = part('div', 'external'),
+      path = ctx.paths[p.index];
+    if (!path) return box;
+    const { singles, pairs, fresh, any } = externalDetails(ctx, p);
+    const line = (label, names) => {
+      const row = part('div', 'token-row', label);
+      row.append(traitSet(path, names));
+      box.append(row);
+    };
+    if (singles.length === 1) line(tr('coverage.single'), singles);
+    else if (singles.length) line(tr('coverage.oneOf', { count: singles.length }), singles);
+    if (any > 1 && any <= fresh.length) {
+      const duplicates = path.tags.length - fresh.length;
+      const excluded = duplicates ? tr('coverage.duplicate', { duplicates }) : '';
+      line(tr('coverage.anyOf', { count: fresh.length, any }) + excluded, fresh);
+    }
+    if (pairs.length && any > 2) {
+      const detail = part('details', 'more');
+      detail.append(part('summary', '', tr('coverage.both') + ' · ' + pairs.length));
+      for (const pair of pairs) detail.append(traitSet(path, pair));
+      box.append(detail);
+    }
+    box.append(heading(path), sources(path, key));
+    return box;
+  }
+  function rowBody(r, p, key, variant = false) {
+    const content = part('div', 'team-detail'),
+      crew = part('div', 'crew');
+    for (const id of p.ids) crew.append(member(id, id === p.loan, key));
+    content.append(crew);
+    const bar = part('div', 'plan-info');
+    if (!p.parts || state.fees) bar.append(part('span', '', upgradeText(p)));
+    if (p.parts) {
+      const { base, cross, same } = p.parts;
+      const breakdown = part('span', 'hint score-parts');
+      breakdown.append(
+        part('span', '', tr('score.base') + fmt(base)),
+        part('span', '', tr('score.cross') + fmt(cross)),
+        part('span', '', tr('score.same') + fmt(same)),
+      );
+      bar.append(breakdown);
+    } else {
+      bar.append(
+        part(
+          'span',
+          'hint',
+          p.score >= TARGET ? tr('result.direct') : tr('result.remaining', { score: fmt(TARGET - p.score) }),
+        ),
+      );
+    }
+    if (crew.querySelector('.internal svg')) {
+      const lock = part('span', 'symbol lock');
+      lock.append(sourceIcon('lock'), tr('trait.locked'));
+      bar.append(lock);
+    }
+    bar.append(compareButton(p));
+    content.append(bar);
+    if (p.parts) {
+      const path = r.ctx.paths[p.index];
+      content.append(heading(path), sources(path, key));
+      if (!variant && p.variants?.length) {
+        const alt = part('details', 'alternatives');
+        alt.append(part('summary', '', tr('result.variants') + ' · ' + p.variants.length));
+        for (const v of p.variants) {
+          const item = stale.has(r.mode) ? refreshRow(v) : v;
+          const other = part('details', 'alternatives');
+          const diff = item.ids.filter((id) => !p.ids.includes(id)).map((id) => caption(byId.get(id)));
+          const variant = part('summary', '', diff.join('、'));
+          if (state.fees) variant.append(' · ', flowers(item.fee));
+          if (filter.weighted) variant.append(' · ' + weightLabel(item.weight));
+          other.append(variant);
+          other.append(rowBody(r, item, key + '-' + item.ids.join('-'), true));
+          alt.append(other);
+        }
+        content.append(alt);
+      }
+    } else {
+      if (p.index != null) content.append(externalBlock(r.ctx, p, key));
+      const extras = part('details', 'alternatives'),
+        list = [];
+      for (const option of plans({ ...r.ctx, box: state.box }, p.ids, p.loan)) {
+        if (option.fee >= p.fee) continue;
+        const route = option.score < TARGET ? r.evaluate(option) : null;
+        if (route || option.score >= TARGET) list.push({ ...option, ...route });
+      }
+      if (list.length) {
+        extras.append(part('summary', '', tr('result.cheaper') + ' · ' + list.length));
+        list.sort(
+          (a, b) =>
+            a.fee - b.fee ||
+            Number(b.score >= TARGET) - Number(a.score >= TARGET) ||
+            b.singles - a.singles ||
+            b.pairs - a.pairs,
+        );
+        for (const option of list) {
+          const line = part('details', 'option-detail');
+          const altLabel = part('summary', '', flowers(option.fee));
+          altLabel.append(
+            ' · ' + points(option.score) + ' · ' + upgradeText(option) + ' · ',
+            option.index != null ? coverage(option) : tr('result.direct'),
+          );
+          line.append(altLabel);
+          if (option.index != null)
+            line.append(externalBlock(r.ctx, option, key + '-' + option.upgrades.join('-')));
+          else line.append(part('p', 'hint', tr('result.internal')));
+          if (list.length === 1) line.open = extras.open = true;
+          extras.append(line);
+        }
+        content.append(extras);
+      }
+    }
+    return content;
+  }
+  function renderResults() {
+    const r = results[state.pane],
+      pure = r.mode === 'pure',
+      meta = r.meta;
+    const stats = $('#stats'),
+      directory = $('#directory'),
+      pages = $('#pages'),
+      host = $('#gh-cases'),
+      advice = $('#advice');
+    for (const el of [stats, directory, pages, host, advice]) el.replaceChildren();
+    const total = r.section === 'external' ? meta.external : meta.total;
+    const page = (start, section = r.section) => requestPage(r, start, section);
+    directory.hidden = true;
+    if (pure) {
+      const feeGroups = state.fees && state.rank === 'fees';
+      stats.append(
+        part(
+          'span',
+          '',
+          tr('pure.theory') + fmt(meta.total) + tr('pure.teams') + meta.scoreCount + tr('pure.scoreUnit'),
+        ),
+      );
+      if (meta.total) {
+        const toggle = action(feeGroups ? tr('pure.byCost') : tr('pure.byScore') + ' ▾', () => {
+          r.directory = !r.directory;
+          directory.hidden = !r.directory;
+          toggle.setAttribute('aria-expanded', String(r.directory));
+        });
+        toggle.setAttribute('aria-expanded', String(!!r.directory));
+        stats.append(toggle);
+        directory.hidden = !r.directory;
+        for (const item of meta.directory) {
+          const jump = action(feeGroups ? flowers(item.value) : fmt(item.value), () => page(item.start));
+          jump.append(' · ' + fmt(item.count) + tr('pure.countUnit'));
+          jump.setAttribute(
+            'aria-pressed',
+            String(r.start >= item.start && r.start < item.start + item.count),
+          );
+          directory.append(jump);
+        }
+      } else advice.textContent = tr('pure.empty');
+    } else {
+      const tabs = part('div', 'seg');
+      for (const [section, label, n] of [
+        ['direct', tr('result.direct'), meta.total],
+        ['external', tr('result.external'), meta.external],
+      ]) {
+        const button = action(label + tr('result.teamCount', { count: fmt(n) }), () => page(0, section));
+        button.setAttribute('aria-pressed', String(r.section === section));
+        tabs.append(button);
+      }
+      stats.append(tabs, part('span', 'hint', tr('result.target') + fmt(meta.matched) + tr('calc.teamUnit')));
+      if (!meta.matched) advice.textContent = tr('result.noTeams');
+      else if (!meta.total) {
+        if (meta.closest) advice.append(tr('result.closest', { score: fmt(meta.closest.score) }));
+        if (Number.isFinite(meta.minimum)) {
+          if (meta.closest) advice.append(part('br', ''));
+          advice.append(tr('result.increase'), flowers(meta.minimum - r.ctx.limit), tr('result.enough'));
+        } else if (!meta.closest) advice.textContent = tr('result.unreachable');
+      } else if (!total) advice.textContent = tr('result.noExternal');
+    }
+    function addRow(raw, i) {
+      const p = stale.has(r.mode) ? refreshRow(raw) : raw;
+      const key = r.mode + '-' + p.ids.join('-') + '-' + r.section;
+      const item = part('details', 'group'),
+        summary = part('summary', '', points(p.score));
+      if (pure) {
+        const path = r.ctx.paths[p.index];
+        summary.append('　' + routeTitle(path), trait(path.target, ['person']));
+      } else {
+        const tones = tr('result.colors');
+        summary.append(
+          '　' + p.colors.map((i) => tones[i]).join(tr('result.separator')) + tr('result.silver'),
+        );
+        if (p.index != null) summary.append(part('span', 'coverage', coverage(p)));
+      }
+      if (filter.weighted) summary.append(part('span', '', weightLabel(p.weight)));
+      summary.append(
+        part(
+          'span',
+          'borrower',
+          p.loan ? tr('loan.prefix') + loanLevel + ' ' + caption(byId.get(p.loan)) : tr('result.owned'),
+        ),
+      );
+      if (!pure || state.fees) summary.append(part('strong', '', flowers(p.fee)));
+      item.append(summary);
+      function expand() {
+        if (item.childElementCount === 1) item.append(rowBody(r, p, key));
+        item.open = true;
+      }
+      summary.onclick = (e) => {
+        e.preventDefault();
+        const wasOpen = item.open;
+        for (const el of host.querySelectorAll('.group[open]')) el.open = false;
+        r.open = wasOpen ? -1 : i;
+        if (!wasOpen) {
+          expand();
+          summary.scrollIntoView({ block: 'nearest' });
+        }
+      };
+      host.append(item);
+      if (r.open === i) expand();
+    }
+    r.rows.forEach(addRow);
+    if (!pure && !total && !meta.total && meta.closest) addRow(meta.closest, 0);
+    pages.hidden = total <= pageSize;
+    if (!pages.hidden) {
+      const prev = action(tr('page.prev'), () => page(Math.max(0, r.start - pageSize)));
+      const next = action(tr('page.next'), () => page(r.start + pageSize));
+      prev.setAttribute('aria-label', tr('page.prevLabel'));
+      next.setAttribute('aria-label', tr('page.nextLabel'));
+      prev.disabled = !r.start;
+      next.disabled = r.start + pageSize >= total;
+      const label = part('label', 'jump', tr('page.before')),
+        input = part('input', '');
+      input.type = 'number';
+      input.min = 1;
+      input.max = total;
+      input.value = r.start + 1;
+      input.onchange = () => {
+        if (input.checkValidity() && input.valueAsNumber) page(input.valueAsNumber - 1);
+      };
+      label.append(input, tr('page.after'));
+      pages.append(
+        prev,
+        label,
+        part('span', 'hint', r.start + 1 + '–' + (r.start + r.rows.length) + ' / ' + fmt(total)),
+        next,
+      );
+    }
+    host.scrollTop = r.scroll;
+  }
+  $('#gh-cases').onscroll = (e) => {
+    const r = results[state.pane];
+    if (r && !$('#gh-result').hidden) r.scroll = e.target.scrollTop;
+  };
+
+  const elements = new Map();
+  for (const c of pool) {
+    const el = document.createElement('button');
+    el.className = 'unit cursor-interaction';
+    el.dataset.id = c.id;
+    const pic = document.createElement('span');
+    pic.className = 'pic';
+    const img = document.createElement('img');
+    img.loading = 'lazy';
+    img.src = c.image;
+    img.alt = '';
+    img.width = 80;
+    img.height = 80;
+    const tag = document.createElement('b');
+    const name = part('span', 'cardname');
+    const number = part('small', '', '#' + c.id);
+    pic.append(img, tag);
+    el.append(pic, name, number);
+    $('#gh-tiles').append(el);
+    elements.set(c.id, { el, tag, name, number });
+  }
+  function render() {
+    reconcileRequired();
+    const mixed = state.pane === 'mixed',
+      paint = state.editor !== 'own',
+      batch = state.editor === 'batch';
+    const held = current();
+    const eligible = cards.filter((c) => c.gold && owns(c.id)).length;
+    const set = (selector, text) => ($(selector).textContent = text);
+    root.lang = localized('zh-CN', 'ja');
+    $('h2').lastChild.textContent = tr('app.title');
+    paintLanguages();
+    paintChoices();
+    set('#gh-help span', tr('nav.help'));
+    set('#gh-help small', tr('nav.required'));
+    paintSettings(set, mixed);
+    set('#gh-notice', tr('app.notice'));
+    set('#gh-numbers span', tr('picker.number'));
+    $('#gh-number').checked = options.showNumber;
+    set('#how-title', tr('nav.help'));
+    $('#sources-key').replaceChildren(tr('source.label'), keyForSources());
+    $('#gh-close').setAttribute('aria-label', tr('nav.close'));
+    set('[data-pane="pure"] b', tr('mode.pure'));
+    set('[data-pane="mixed"] b', tr('mode.mixed'));
+    set('[data-pane="pure"] small', tr('mode.pureTip'));
+    set('[data-pane="mixed"] small', tr('mode.mixedTip'));
+    set('[data-view="calc"]', tr('nav.calc'));
+    set('[data-view="pick"]', tr('nav.cards'));
+    set('#gh-return', pinned ? tr('nav.backResults') : tr('nav.backCalc'));
+    set('#gh-side-title', tr('result.pinned'));
+    $('#gh-dismiss').setAttribute('aria-label', tr('result.close'));
+    set('#gh-run', computed.has(state.pane) ? tr('calc.repeat') : tr('calc.run'));
+    set('#scope', mixed ? tr('calc.scopeMixed') : tr('calc.scopePure'));
+    const count = mixed ? held.length : eligible;
+    $('#gh-summary').textContent = mixed ? tr('calc.ssrCount', { count }) : tr('calc.pureCount', { count });
+    if (stale.has(state.pane) && computed.has(state.pane)) $('#gh-summary').textContent += tr('calc.changed');
+    $('.gh-dashboard').classList.toggle('picking', view === 'pick');
+    $('.gh-dashboard').classList.toggle('compare', view === 'pick' && !!pinned);
+    $('#gh-side').hidden = view !== 'pick' || !pinned;
+    $('.panes').hidden = view === 'pick';
+    $('#gh-edit').hidden = view !== 'pick';
+    $('.output').hidden = view === 'pick';
+    for (const b of root.querySelectorAll('[data-view]'))
+      b.setAttribute('aria-pressed', String(b.dataset.view === view));
+    set('[data-editor="own"]', tr('picker.own'));
+    set('[data-editor="tier"]', tr('picker.tier'));
+    set('[data-editor="batch"]', tr('picker.batch'));
+    $('#edit-tip').hidden = !paint;
+    $('#edit-tip').textContent = batch ? tr('picker.batchTip') : tr('picker.tierTip');
+    set('#gh-none', tr('picker.clear'));
+    search.placeholder = tr('picker.placeholder');
+    search.setAttribute('aria-label', tr('picker.search'));
+    set('#gh-filters .hint', tr('picker.filter'));
+    set('.brushes .hint', tr('picker.change'));
+    $('#gh-list').setAttribute('aria-label', tr('picker.list'));
+    $('.brushes').setAttribute('aria-label', tr('picker.applyLabel'));
+    $('.gh-nav').setAttribute('aria-label', tr('nav.tools'));
+    $('.panes').setAttribute('aria-label', tr('mode.label'));
+    $('.bar .seg').setAttribute('aria-label', tr('picker.editor'));
+    set('#gh-undo span', tr('picker.undo'));
+    $('#gh-undo').title = tr('picker.undo');
+    $('#gh-undo').setAttribute('aria-label', $('#gh-undo').title);
+    set('label[for="gh-out"]', tr('input.ids'));
+    set('label[for="gh-levels"]', tr('input.levels'));
+    set('[data-copy="gh-out"]', tr('input.copyIds'));
+    set('[data-copy="gh-levels"]', tr('input.copyLevels'));
+    set('#gh-apply', tr('input.apply'));
+    set('#gh-back', tr('input.cancel'));
+    $('#pure-options .cost span').replaceChildren(tr('budget.before'), flowerBadge(), tr('budget.after'));
+    set('[data-rank="score"]', tr('sort.score'));
+    $('[data-rank=fees]').replaceChildren(flowerBadge(tr('sort.fees')));
+    upper.placeholder = tr('input.placeholder');
+    for (const key of ['pane', 'editor', 'rank', 'sort'])
+      for (const b of root.querySelectorAll('[data-' + key + ']'))
+        b.setAttribute('aria-pressed', String(b.dataset[key] === state[key]));
+    set('#gh-num', tr('picker.count', { count: held.length }));
+    $('#gh-only').checked = state.goldOnly;
+    $('#gh-filter').hidden = mixed;
+    $('#gh-lv-filter').hidden = !paint;
+    $('#gh-lv-filter').setAttribute('aria-expanded', String(!$('#gh-filters').hidden));
+    set('#gh-lv-filter', tr('picker.level') + (levelFilter.size ? ' ' + levelFilter.size : ''));
+    $('#gh-filters').setAttribute('aria-label', tr('picker.filterLabel'));
+    for (const b of root.querySelectorAll('[data-filter-lv]'))
+      b.setAttribute('aria-pressed', String(levelFilter.has(+b.dataset.filterLv)));
+    set('#gh-filter span', tr('picker.pure'));
+    if (view === 'pick') {
+      if (!batch || !selected.size) reviewing = false;
+      const term = searchTerm(search.value);
+      visible = [];
+      for (const c of pool) {
+        const { el, tag, name, number } = elements.get(c.id);
+        const has = owns(c.id),
+          v = state.box[c.id];
+        el.hidden = reviewing
+          ? !selected.has(c.id)
+          : (paint && !has) ||
+            (paint && levelFilter.size > 0 && !levelFilter.has(v)) ||
+            (!mixed && state.goldOnly && !c.gold) ||
+            !matches(c, term);
+        if (!el.hidden) visible.push(c.id);
+        el.classList.toggle('absent', !has);
+        el.classList.toggle('multi', batch);
+        el.classList.toggle('marked', batch && selected.has(c.id));
+        writeName(name, c);
+        number.hidden = !options.showNumber;
+        tag.textContent = has ? (paint ? 'Lv.' + v + (batch ? '' : ' ↻') : '✓ Lv.' + v) : '＋';
+        tag.className = !has || v === 75 ? 'blank' : v === 100 ? 'max' : '';
+        if (batch || !paint) el.setAttribute('aria-pressed', String(batch ? selected.has(c.id) : has));
+        else el.removeAttribute('aria-pressed');
+        const action = batch
+          ? tr('picker.select')
+          : paint
+            ? tr('picker.next') + cycle(v)
+            : has
+              ? tr('picker.owned')
+              : tr('picker.unowned');
+        el.setAttribute(
+          'aria-label',
+          caption(c) + (options.showNumber ? ' #' + c.id : '') + (has ? ' Lv.' + v : '') + ' ' + action,
+        );
+      }
+      $('#gh-empty').hidden = !!visible.length;
+      set('#gh-empty', paint && !held.length ? tr('picker.noCards') : tr('picker.empty'));
+      const selectedHere = visible.filter((id) => selected.has(id)).length;
+      const outside = selected.size - selectedHere;
+      $('#gh-tools').hidden = !batch;
+      $('#gh-all').hidden = reviewing;
+      $('#gh-all').disabled = selectedHere === visible.length;
+      $('#gh-none').hidden = !batch;
+      $('#gh-none').disabled = !selected.size;
+      set('#gh-all', tr('picker.all'));
+      $('#gh-review').disabled = !selected.size;
+      $('#gh-review').setAttribute('aria-pressed', String(reviewing));
+      set('#gh-review', reviewing ? tr('picker.back') : tr('picker.review'));
+      for (const b of root.querySelectorAll('[data-tier]')) {
+        b.disabled = !selected.size;
+        b.setAttribute(
+          'aria-label',
+          tr('picker.setBefore', { count: selected.size }) + b.dataset.tier + tr('picker.setAfter'),
+        );
+      }
+      $('.toolstatus').hidden = !batch;
+      set('#batch-count', tr('picker.batchCount', { count: selected.size }));
+      set('#batch-outside', outside ? tr('picker.outside', { outside }) : '');
+      $('#gh-feedback').textContent = message ? message() : '';
+    }
+    if (!editing) {
+      upper.value = stringify('old');
+      lower.value = stringify('levels');
+    }
+    preview();
+    if (!$('#gh-result').hidden) renderResults();
+    refreshPinned();
+    save();
+    paintCache();
+  }
+  $('#gh-list').addEventListener(
+    'scroll',
+    () => {
+      if (message) {
+        message = null;
+        $('#gh-feedback').textContent = '';
+      }
+    },
+    { passive: true },
+  );
+  function invalidate(box) {
+    if (ids.some((i) => owns(i) !== owns(i, box))) clearResults();
+    else if (ids.some((i) => state.box[i] !== box[i])) {
+      if (job) discard(job.mode);
+      for (const key of computed) stale.add(key);
+    }
+  }
+  function change(
+    box,
+    order = state.order
+      .filter((i) => owns(i, box))
+      .concat(
+        Object.keys(box)
+          .map(Number)
+          .filter((i) => !owns(i)),
+      ),
+  ) {
+    if (JSON.stringify(box) !== JSON.stringify(state.box) || order.join() != state.order.join()) {
+      invalidate(box);
+      undo.push({ box: state.box, order: state.order, fees: state.fees });
+      if (undo.length > 20) undo.shift();
+      state.box = box;
+      state.order = order;
+    }
+  }
+  upper.addEventListener('input', preview);
+  lower.addEventListener('input', preview);
+  function levelUp(id) {
+    if (!owns(id)) return;
+    const v = state.box[id],
+      next = cycle(v);
+    change({ ...state.box, [id]: next });
+    state.fees = true;
+    const c = cards.find((i) => i.id === Number(id));
+    message = () => actor(c) + ' · Lv.' + v + ' → ' + next;
+  }
+  function resetList() {
+    reviewing = false;
+    message = null;
+    $('#gh-list').scrollTop = 0;
+    render();
+  }
+  search.addEventListener('input', resetList);
+  $('#gh-number').addEventListener('change', (e) => {
+    options.showNumber = e.target.checked;
+    render();
+  });
+  $('#gh-only').addEventListener('change', (e) => {
+    state.goldOnly = e.target.checked;
+    resetList();
+  });
+  function reorder(mode) {
+    const refresh = computed.has(mode) && !editing && !stale.has(mode) && !job;
+    discard(mode);
+    if (refresh) runSearch();
+  }
+  $('#gh-pricing').addEventListener('change', (e) => {
+    state.fees = e.target.checked;
+    if (!state.fees) state.rank = 'score';
+    reorder('pure');
+    render();
+  });
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    const d = b.dataset;
+    if (b.id === 'gh-lang') {
+      toggleMenu(menu.hidden);
+      return;
+    }
+    if (d.locale) {
+      state.lang = d.locale;
+      toggleMenu(false);
+      langButton.focus();
+    }
+    if (b.id === 'gh-dismiss') pinned = null;
+    if (d.choose) choosing = choosing === d.choose ? '' : d.choose;
+    if (d.foldSkills) {
+      const rule = d.foldSkills;
+      filter.expanded[rule] = !filter.expanded[rule];
+    }
+    if (b.id === 'skill-help') {
+      showGuide('skills');
+      return;
+    }
+    if (d.clearSkills) {
+      filter[d.clearSkills].clear();
+      invalidateSkills();
+    }
+    if (b.id === 'score-reset') {
+      filter.weight = { ...preset };
+      invalidateSkills();
+    }
+    if (d.act && choosing === 'people') {
+      people[state.pane] = new Set(
+        d.act === 'all' ? available.people : d.act === 'default' ? defaultActors : [],
+      );
+      discard(state.pane);
+    } else if (d.act && choosing === 'map') {
+      choices.map = new Set(d.act === 'all' ? available.map : d.act === 'clear' ? [] : [2]);
+      clearResults();
+    }
+    if (b.id === 'gh-loan') {
+      loanLevel = cycle(loanLevel);
+      clearResults();
+    }
+    if (b.id === 'gh-run') runSearch();
+    if (b.parentElement === tabs) {
+      selectGuideTab(b);
+      return;
+    }
+    if (b.id === 'gh-help') {
+      showGuide();
+      return;
+    }
+    if (b.id === 'gh-close') {
+      $('#gh-guide').close();
+      return;
+    }
+    if (d.copy) {
+      const field = $('#' + d.copy);
+      field.focus();
+      field.select();
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {}
+      report.textContent = ok ? tr('input.copied') : tr('input.select');
+      return;
+    }
+    if (d.view || b.id === 'gh-return') {
+      if (d.view === 'pick' && !current().length) state.editor = 'own';
+      view = d.view || 'calc';
+      pinned = null;
+      if (view === 'calc') selected.clear();
+    }
+    if (b.id === 'gh-lv-filter') {
+      if ($('#gh-filters').hidden) $('#gh-filters').hidden = false;
+      else {
+        resetLevels();
+        reviewing = false;
+        message = null;
+      }
+    }
+    if (d.filterLv) {
+      const n = +d.filterLv;
+      if (levelFilter.has(n)) levelFilter.delete(n);
+      else levelFilter.add(n);
+      message = null;
+      reviewing = false;
+      $('#gh-list').scrollTop = 0;
+    }
+    if (d.pane && state.pane !== d.pane) {
+      resetLevels();
+      state.pane = d.pane;
+      if (choosing === 'must') choosing = '';
+      if (settings[state.pane].weighted) choosing = 'scoring';
+      selected.clear();
+      message = null;
+      search.value = '';
+      $('#gh-list').scrollTop = 0;
+    }
+    if (d.editor && d.editor !== state.editor) {
+      if (d.editor === 'own') resetLevels();
+      selected.clear();
+      message = null;
+      state.editor = d.editor;
+    }
+    if (d.rank && d.rank !== state.rank) {
+      state.rank = d.rank;
+      reorder('pure');
+    }
+    if (d.sort && d.sort !== state.sort) {
+      state.sort = d.sort;
+      reorder('mixed');
+    }
+    if (d.step) {
+      const input = $('#budget');
+      if (d.step === 'up') input.stepUp();
+      else input.stepDown();
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      return;
+    }
+    if (b.id === 'must-clear') {
+      mustAdjusted = false;
+      required.clear();
+      discard('pure');
+    }
+    if (b.id === 'cancel' && job) discard(job.mode);
+    if (b.id === 'gh-review') {
+      reviewing = !reviewing;
+      message = null;
+      $('#gh-list').scrollTop = 0;
+    }
+    if (b.id === 'gh-all') {
+      for (const id of visible) selected.add(id);
+      message = null;
+    }
+    if (b.id === 'gh-none') {
+      selected.clear();
+      message = null;
+    }
+    if (d.bump) levelUp(+d.bump);
+    if (d.tier && state.editor === 'batch' && selected.size) {
+      const next = { ...state.box },
+        n = Number(d.tier);
+      let count = 0;
+      for (const id of selected)
+        if (owns(id) && next[id] !== n) {
+          next[id] = n;
+          count++;
+        }
+      if (count) {
+        change(next);
+        state.fees = true;
+      }
+      message = () =>
+        count ? tr('picker.applied', { count, level: n }) : tr('picker.already', { level: n });
+      selected.clear();
+    }
+    if (d.id) {
+      const id = +d.id;
+      if (state.editor === 'batch') {
+        if (selected.has(id)) selected.delete(id);
+        else selected.add(id);
+        message = null;
+      } else if (state.editor === 'tier') levelUp(id);
+      else {
+        const next = { ...state.box };
+        if (owns(id)) delete next[id];
+        else next[id] = 75;
+        change(next);
+        message = null;
+      }
+    }
+    if (b.id === 'gh-undo' && undo.length) {
+      invalidate(undo.at(-1).box);
+      Object.assign(state, undo.pop());
+      selected.clear();
+      message = () => tr('picker.undone');
+    }
+    if (b.id === 'gh-apply' && pending) {
+      change(pending.next, pending.order);
+      if (pending.edited) state.fees = !!lower.value.trim();
+      selected.clear();
+      search.value = '';
+      message = null;
+      editing = false;
+      resetLevels();
+      if (!current().length) state.editor = 'own';
+    }
+    if (b.id === 'gh-back') editing = false;
+    render();
+    if (d.bump)
+      root
+        .querySelector('[data-bump="' + d.bump + '"][data-group="' + d.group + '"]')
+        ?.focus({ preventScroll: true });
+  });
+  restore();
+  if (settings[state.pane].weighted) choosing = 'scoring';
+  root.hidden = false;
+  loading.remove();
+  render();
+  if (!readGuidePreference()) showGuide();
+}

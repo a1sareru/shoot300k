@@ -19,7 +19,7 @@ from skill_index import icon_names, wiki_skills
 ROOT = Path(__file__).resolve().parents[1]
 IMAGES = Path("public/images")
 LOG = Path("scripts/maintain-log")
-LEVELS = {1: [35, 45, 55, 70], 2: [35, 45, 55, 70], 3: [15, 40, 65, 75], 4: [30, 55, 75, 100]}
+LEVELS = {1: [35, 45, 55, 70], 2: [15, 30, 55, 70], 3: [15, 40, 65, 75], 4: [30, 55, 75, 100]}
 RARITIES = {"N": 1, "R": 2, "SR": 3, "SSR": 4}
 COUNTRIES = {"中央": 1, "北": 2, "东": 3, "西": 4, "南": 5}
 PERMANENT = {"活动卡池→普通卡池", "普通卡池"}
@@ -94,7 +94,14 @@ def save_checkpoint(path, versions, cards):
         pending.unlink(missing_ok=True)
 
 
+def verified_through(root):
+    """Last contiguous display ID checked against the exported master tables."""
+    marker = root / LOG / "tsv_verified_through.txt"
+    return int(marker.read_text()) if marker.exists() else 0
+
+
 def fetch_cards(client, versions, root, checkpoint=None):
+    verified = verified_through(root)
     cards = load_checkpoint(checkpoint, versions)
     characters = {r["first_name_en"]: r for r in read_csv(root / DATA / "character.csv")}
     lookup = {r["title"]: r["id"] for r in read_csv(root / DATA / DEFINITIONS)
@@ -118,6 +125,9 @@ def fetch_cards(client, versions, root, checkpoint=None):
                     raise ValueError(f"Card {n}: invalid {field}")
                 card[field] = values[0] if values else None
             _, rarity = card_metadata(n, card, characters)
+            if n <= verified:
+                batch[n] = card
+                continue
             wiki_skills(n, card)
             tags = set()
             for field in ("持有特性基础", "持有特性成长"):
@@ -184,6 +194,9 @@ def build_tables(root, stage, cards):
     silver = {r["id"] for r in traits if r["rarity"] == "3"}
     table = read_csv(old / "character_card.csv")
     previous = {int(row["id"]): row for row in table}
+    verified = verified_through(root)
+    if not 0 <= verified <= len(previous):
+        raise ValueError("Invalid TSV coverage against existing card list")
     checkpoint = root / LOG / "last_card_info_id.txt"
     if checkpoint.is_file() and int(checkpoint.read_text()) > internal(len(cards)):
         raise ValueError("Wiki response ends before the last successful checkpoint")
@@ -207,9 +220,13 @@ def build_tables(root, stage, cards):
             raise ValueError(f"Card {n}: rarity changed, review before updating")
         elif row["title"] != title or row["character_id"] != actor["id"]:
             conflicts.append(n)
-        row["attribute"], row["skill_1"], row["skill_2"] = wiki_skills(n, card)
         row["permanent"] = "1" if card["获取方式"] in PERMANENT else "0"
 
+        # Wiki still maintains availability and images for verified cards.
+        # Never replace TSV slots with a differently ordered Wiki template.
+        if n <= verified:
+            continue
+        row["attribute"], row["skill_1"], row["skill_2"] = wiki_skills(n, card)
         tags = set()
         for slot, field in enumerate(("持有特性基础", "持有特性成长")):
             ids = trait_ids(card, field, lookup)

@@ -93,26 +93,35 @@ def write_index(data, index):
 
 
 def preview(port):
-    """Serve a disposable copy of the public files, never the checkout root."""
-    import shutil
-    from datetime import datetime, timezone
+    """Serve only staged paths, picking up edits to existing UI files on reload."""
+    from stage_site import stage
     from functools import partial
     from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
     with tempfile.TemporaryDirectory() as directory:
         site = Path(directory)
-        for name in ("index.html", "site.webmanifest"):
-            shutil.copyfile(ROOT / name, site / name)
-        for name in ("css", "js", "lang", "static", "public/images"):
-            shutil.copytree(ROOT / name, site / name)
-        for name in (DATA / "card_index.json", Path("solutions/full_solution.json")):
-            (site / name).parent.mkdir(exist_ok=True, parents=True)
-            shutil.copyfile(ROOT / name, site / name)
-        # Local previews use the build date and the last local CSV edit.
-        modified = max(path.stat().st_mtime for path in (ROOT / DATA).glob("*.csv"))
-        (site / "data-last-update").write_text(datetime.fromtimestamp(modified, timezone.utc).date().isoformat())
-        (site / "repo-last-update").write_text(datetime.now(timezone.utc).date().isoformat())
-        handler = partial(SimpleHTTPRequestHandler, directory=directory)
+        live = stage(site, preview=True)
+
+        class PreviewHandler(SimpleHTTPRequestHandler):
+            def translate_path(self, path):
+                staged = Path(super().translate_path(path))
+                if staged in (site, site / "gold"):
+                    if not path.partition("?")[0].endswith("/"):
+                        return str(staged)  # Let the base handler redirect to the directory URL.
+                    staged /= "index.html"
+                name = staged.relative_to(site)
+                if name in live:
+                    source = live[name]
+                    if source.is_file() and source.resolve() == source:
+                        return str(source)
+                return str(staged)
+
+            def end_headers(self):
+                if not self.path.startswith("/public/images/"):
+                    self.send_header("Cache-Control", "no-store")
+                super().end_headers()
+
+        handler = partial(PreviewHandler, directory=directory)
         with ThreadingHTTPServer(("127.0.0.1", port), handler) as server:
             print(f"Preview at http://127.0.0.1:{server.server_port}/ (Ctrl+C to stop)", flush=True)
             try:

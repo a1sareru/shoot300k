@@ -5,20 +5,20 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
 const vm = require("node:vm");
-const { presets } = require("../js/solver.js");
+const { presets } = require("../classic/js/solver.js");
 const {cards, traits} = require("../public/data/card_index.json");
 
 const dictionaries = Object.fromEntries(["zh", "ja", "en", "kr"]
-    .map(lang => [lang, require("../lang/" + lang + ".json")]));
+    .map(lang => [lang, require("../classic/lang/" + lang + ".json")]));
 const read = file => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
 const params = text => [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort();
 
 // Use the same language detection and result markup as the browser.
 function runtime(dict) {
     const context = vm.createContext({ document: { addEventListener() {} }, dict });
-    vm.runInContext(read("js/i18n.js") + "\ncurrentLangDict = dict;", context);
-    vm.runInContext(read("js/utils.js"), context);
-    vm.runInContext(read("js/results.js"), context);
+    vm.runInContext(read("classic/js/i18n.js") + "\ncurrentLangDict = dict;", context);
+    vm.runInContext(read("classic/js/utils.js"), context);
+    vm.runInContext(read("classic/js/results.js"), context);
     return context;
 }
 
@@ -35,12 +35,12 @@ test("all four locales have the same keys and interpolation parameters", () => {
 
 test("HTML labels and calculator messages have translations", () => {
     const keys = new Set(["info.repo-last-failure", "info.data-last-fail", "skill.unknown"]);
-    for (const match of read("index.html").matchAll(/data-(?:i18n|label)=["']([^"']+)["']/g)) {
+    for (const match of read("classic/index.html").matchAll(/data-(?:i18n|label)=["']([^"']+)["']/g)) {
         keys.add(match[1]);
     }
-    for (const script of fs.readdirSync(path.join(__dirname, "../js")).filter(f => f.endsWith(".js"))) {
+    for (const script of fs.readdirSync(path.join(__dirname, "../classic/js")).filter(f => f.endsWith(".js"))) {
         const literals = /["']((?:ui|guide|alert|btn|cardmanager|card\.banner|calc|prophecy)\.[\w.-]+)["']/g;
-        for (const match of read("js/" + script).matchAll(literals)) keys.add(match[1]);
+        for (const match of read("classic/js/" + script).matchAll(literals)) keys.add(match[1]);
     }
     for (const key of keys) assert.ok(dictionaries.zh[key], key);
     for (const color of ["white", "red", "green", "blue", "purple"]) {
@@ -101,7 +101,7 @@ test("localized help keeps card lookup links and the Korean correction address",
         }
     }
     assert.ok(dictionaries.kr["cardmanager.description"].includes(gamerch));
-    const [email] = read("index.html").match(/mailto:[^"']+/);
+    const [email] = read("classic/index.html").match(/mailto:[^"']+/);
     for (const key of ["top.korean-notice", "guide.korean-notice"]) {
         assert.match(dictionaries.kr[key], /기계 번역/);
         assert.ok(dictionaries.kr[key].includes(email), key);

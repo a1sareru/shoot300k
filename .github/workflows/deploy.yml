@@ -45,14 +45,14 @@ jobs:
       - name: Build the card index and solutions
         run: |
           python -B scripts/build_index.py --with-solutions
+          python -B scripts/build_gold_index.py
 
       - name: Test Frontend
         run: node --test tests/*.test.cjs
 
       - name: Stage Pages Files
         run: |
-          mkdir _site
-          cp -R index.html site.webmanifest css js lang static public solutions _site/
+          python -B scripts/stage_site.py _site
           # Only tracked CSV edits affect the displayed data update date.
           modified=$(git log -1 --format=%ct -- public/data/)
           date -u -d "@$modified" +%F > _site/data-last-update
