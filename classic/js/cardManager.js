@@ -2,6 +2,8 @@
 (() => {
   const list = document.getElementById("card-list");
   const input = document.getElementById("selected-ids");
+  const display = setupInventoryEditor(input);
+  let committed = "";
   const message = document.getElementById("card-manager-error");
   const toggleSR = document.getElementById("toggle-sr");
   const filterSSR = document.getElementById("filter-ssr");
@@ -17,10 +19,11 @@
 
   function refresh() {
     try {
-      const { order } = shared.read();
-      const dirty = input.value !== [...selected].join(",");
+      const { next, order } = shared.read();
+      const dirty = input.value !== committed;
       selected = new Set(order);
-      if (!dirty) input.value = order.join(",");
+      committed = inventoryText(io.format(next, order));
+      if (!dirty) display(committed);
       syncCards();
       warning.hidden = true;
       document.dispatchEvent(new Event("collectionchange"));
@@ -103,8 +106,9 @@
     if (!draft || !io) return;
     const order = [...draft.ids].sort((a, b) => b - a);
     selected = new Set(order);
-    input.value = order.join(",");
-    const { next } = io.parse(input.value, undefined, draft.next, undefined, shared.levels());
+    const { next } = io.parse(order.join(","), undefined, draft.next, undefined, shared.levels());
+    committed = inventoryText(io.format(next, order));
+    display(committed);
     try {
       shared.write(next, order);
       warning.hidden = true;
@@ -126,7 +130,7 @@
       await navigator.clipboard.writeText(text);
       feedback("alert.copy-success");
     } catch {
-      input.value = text;
+      display(text);
       input.focus();
       input.select();
       feedback("alert.copy-fail");

@@ -545,7 +545,8 @@ async function sharedInventory(browser) {
     await tab("selectCards");
     await find("#card-list .card").first().waitFor();
     const picker = find("#selected-ids");
-    assert.equal(await picker.inputValue(), "84,4");
+    assert.equal(await picker.inputValue(), "84,4|95:84");
+    assert.equal(await find("#selectCards .level-glow span").textContent(), "95:84");
     await page.evaluate(() => {
         Object.defineProperty(navigator, "clipboard", {value: {
             writeText: async value => { window.backup = value; }
@@ -562,13 +563,16 @@ async function sharedInventory(browser) {
         await gold.waitForFunction(v => document.querySelector("#gh-out").value === v, combined);
     }
     await tab("calc");
+    assert.equal(await find("#card-input").inputValue(), "84,4|100:84");
+    assert.equal(await find("#calc .level-glow span").textContent(), "100:84");
     await find("#card-input").fill("560");
+    assert.equal(await find("#calc .level-glow span").textContent(), "");
     await gold.reload();
     await ids.waitFor();
     assert.equal(await ids.inputValue(), "84,4|100:84");
     await ids.fill("84,4,560");
     await gold.locator("#gh-apply").click();
-    await page.waitForFunction(() => document.querySelector("#selected-ids").value === "84,4,560");
+    await page.waitForFunction(() => document.querySelector("#selected-ids").value === "84,4,560|100:84");
     assert.equal(await ids.inputValue(), "84,4,560|100:84");
     const longList = Array.from({length: 750}, (_, i) => i + 1).join(",") + "|80:84;100:560";
     await ids.fill(longList);
@@ -586,6 +590,19 @@ async function sharedInventory(browser) {
         });
     }
     await reopened.close();
+    for (const width of [1240, 390]) {
+        await page.setViewportSize({width, height: 920});
+        for (const [view, field] of [["selectCards", "#selected-ids"], ["calc", "#card-input"]]) {
+            await tab(view);
+            assert.equal(await find(field).inputValue(), longList);
+            await page.waitForFunction(selector => {
+                const input = document.querySelector(selector), glow = input.nextElementSibling;
+                return glow.querySelector("span").textContent === "80:84;100:560" &&
+                    input.scrollTop > 0 && Math.abs(input.scrollTop + input.clientHeight - input.scrollHeight) <= 1 &&
+                    Math.abs(input.scrollTop - glow.scrollTop) <= 1 && glow.clientWidth === input.clientWidth;
+            }, field);
+        }
+    }
     await done();
     console.log("Shared inventory and SSR level round trips passed");
 }

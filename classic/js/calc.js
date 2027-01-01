@@ -134,27 +134,29 @@ function setupCalculator(tab) {
             }
         }
     }
+    const display = setupInventoryEditor(input);
     const restore = find("#restore-owned");
     const collectionKey = "shoot300k.collection.v1";
     const draftKey = "shoot300k.trialFor";
-    let ownedIds = input.value;
+    let ownedText = input.value;
     function followCollection(force = false) {
         const raw = localStorage.getItem(collectionKey);
         if (!raw) return;
-        let ids;
+        let collection;
         try {
-            ids = JSON.parse(raw).ids;
-            if (typeof ids !== "string") return;
+            collection = JSON.parse(raw);
+            if (typeof collection.ids !== "string" || typeof collection.levels !== "string") return;
         } catch {
             return;
         }
         const last = localStorage.getItem(draftKey);
-        ownedIds = ids;
-        if (force || last !== ids) {
-            input.value = ids;
+        ownedText = inventoryText(collection);
+        // A level-only update should not overwrite a trial card list.
+        if (force || last?.split("|")[0] !== collection.ids || (last !== ownedText && input.value === last)) {
+            display(ownedText);
             input.dispatchEvent(new Event("input", { bubbles: true }));
         }
-        restore.hidden = input.value === ids;
+        restore.hidden = input.value === ownedText;
     }
     restore.onclick = () => followCollection(true);
     document.addEventListener("collectionchange", () => followCollection());
@@ -164,10 +166,10 @@ function setupCalculator(tab) {
     input.oninput = () => {
         try {
             if (!localStorage.getItem(collectionKey) && localStorage.getItem("shoot300k.initialCards") === null)
-                localStorage.setItem("shoot300k.initialCards", ownedIds);
-            localStorage.setItem(draftKey, ownedIds);
+                localStorage.setItem("shoot300k.initialCards", ownedText);
+            localStorage.setItem(draftKey, ownedText);
             localStorage.setItem("cardInput", input.value.trim());
-            restore.hidden = !localStorage.getItem(collectionKey) || input.value === ownedIds;
+            restore.hidden = !localStorage.getItem(collectionKey) || input.value === ownedText;
         } catch {
             // Keep the current calculation usable without persistence.
         }

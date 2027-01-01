@@ -172,6 +172,51 @@ function formatCardCaption(card, id, separator = " | ") {
         escapeHTML(title) + "</strong></a><br>" + escapeHTML(name) + separator + id + banner;
 }
 
+function inventoryText({ids, levels}) {
+    return levels ? ids + "|" + levels : ids;
+}
+
+// Keep the native textarea editable. Only paint the level suffix over it.
+function setupInventoryEditor(input) {
+    const glow = input.parentElement.querySelector(".level-glow");
+    const prefix = document.createTextNode("");
+    const levels = document.createElement("span");
+    glow.append(prefix, levels);
+
+    function syncScroll() {
+        glow.scrollTop = input.scrollTop;
+        glow.scrollLeft = input.scrollLeft;
+    }
+    function paint() {
+        const split = input.value.indexOf("|") + 1;
+        prefix.data = split ? input.value.slice(0, split) : "";
+        levels.textContent = split ? input.value.slice(split) : "";
+        syncScroll();
+    }
+    function showEnd() {
+        input.scrollTop = input.scrollHeight;
+        syncScroll();
+    }
+    input.addEventListener("input", paint);
+    input.addEventListener("scroll", syncScroll, {passive: true});
+    new ResizeObserver(() => {
+        const style = getComputedStyle(input);
+        glow.style.width = input.clientWidth + "px";
+        glow.style.height = input.clientHeight + "px";
+        glow.style.padding = style.padding;
+        glow.style.fontSize = style.fontSize;
+        glow.style.wordBreak = style.wordBreak;
+        if (document.activeElement !== input) showEnd();
+        else syncScroll();
+    }).observe(input);
+    paint();
+    return value => {
+        input.value = value;
+        paint();
+        showEnd();
+    };
+}
+
 function parseOwned(text) {
     if (!/^\s*\d+(?:\s*,\s*\d+)*\s*$/.test(text)) return null;
     const ids = text.split(",").map(Number);

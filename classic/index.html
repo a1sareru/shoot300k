@@ -381,7 +381,10 @@
             <span data-i18n="cardmanager.import-suffix"></span>
           </div>
           <!-- Keep the original ID for older scripts and use a textarea so the list stays editable. -->
-          <textarea id="selected-ids" data-label="ui.input" class="string-input-area" rows="2" data-i18n="input.placeholder"></textarea>
+          <div class="inventory-editor">
+            <textarea id="selected-ids" data-label="ui.input" class="string-input-area" rows="2" data-i18n="input.placeholder"></textarea>
+            <div class="level-glow" aria-hidden="true"></div>
+          </div>
           <div class="inventory-note" data-i18n="inventory.note"></div>
           <div id="inventory-warning" role="status" hidden data-i18n="inventory.warning"></div>
           <p id="card-manager-error" class="error-text" style="display: none;"></p>
@@ -414,8 +417,11 @@
             <span aria-hidden="true">?</span> <span id="guide-label" data-i18n="guide.open"></span>
           </button>
         </div>
-        <textarea class="string-input-area" id="card-input" name="inventory" data-label="ui.input"
-                  data-i18n="input.placeholder" rows="3" spellcheck="false"></textarea>
+        <div class="inventory-editor">
+          <textarea class="string-input-area" id="card-input" name="inventory" data-label="ui.input"
+                    data-i18n="input.placeholder" rows="3" spellcheck="false"></textarea>
+          <div class="level-glow" aria-hidden="true"></div>
+        </div>
         <div class="inventory-note"><span data-i18n="inventory.trial"></span>
           <button type="button" id="restore-owned" data-i18n="inventory.restore" hidden></button>
         </div>
