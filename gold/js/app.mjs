@@ -1689,7 +1689,7 @@ function start(data, meta, catalogs) {
         icon.src = card.image;
         icon.alt = '';
         icon.width = icon.height = 32;
-        borrower.append(icon, tr('loan.prefix') + loanLevel + ' ' + caption(card));
+        borrower.append(part('span', '', tr('loan.prefix') + loanLevel), icon, caption(card));
       } else borrower.append(tr('result.owned'));
       summary.append(borrower);
       if (!pure || state.fees) summary.append(part('strong', '', flowers(p.fee)));
