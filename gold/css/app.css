@@ -1948,10 +1948,9 @@ body {
   margin-left: 3px;
 }
 #planner #gh-cases .group .coverage {
-  font-size: 12px;
-}
-#planner .coverage-pairs {
-  display: inline-block;
+  display: block;
+  flex-basis: 100%;
+  font-size: 13px;
 }
 #planner .card-link {
   display: flex;
@@ -1999,6 +1998,7 @@ body {
   overflow-wrap: anywhere;
 }
 #planner #gh-cases .option-detail > summary {
+  flex-wrap: wrap;
   background: var(--tint);
 }
 #planner #gh-cases .alternatives {
@@ -2006,8 +2006,15 @@ body {
   padding-left: 6px;
 }
 #planner .external .token-row {
-  padding: 3px 6px;
-  font-size: 12px;
+  padding: 8px 6px;
+  font-size: 13px;
+  row-gap: 5px;
+}
+#planner .external .token-row > .tagset {
+  flex-basis: 100%;
+}
+#planner .external .token-row + .token-row {
+  border-top: 1px solid var(--line);
 }
 #planner .external .more > .tagset {
   display: inline-flex;

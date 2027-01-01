@@ -1483,21 +1483,12 @@ function start(data, meta, catalogs) {
       : tr('result.current');
   }
   function coverage({ count, singles, pairs }) {
-    // Every route here is short of the target before the extra traits.
-    // If every single passes, the pair tally adds no information.
-    if (singles === count) return tr('coverage.anyOne', { count });
-    if (!pairs) return tr('coverage.atLeastThree');
-    const totalPairs = (count * (count - 1)) / 2;
-    const one = singles ? tr('coverage.singles', { singles }) : '';
-    const two =
-      pairs === totalPairs
-        ? singles
-          ? tr('coverage.anyPairWithSingle', { totalPairs })
-          : tr('coverage.anyPair', { count })
-        : tr('coverage.pairs', { pairs, totalPairs });
-    const summary = document.createDocumentFragment();
-    summary.append(tr('coverage.intro', { count }) + one, part('span', 'coverage-pairs', two));
-    return summary;
+    if (singles === count) return tr('coverage.anyOne');
+    if (pairs === (count * (count - 1)) / 2)
+      return singles ? tr('coverage.anyPairWithSingle') : tr('coverage.anyPair');
+    if (singles === 1) return tr('coverage.specific');
+    if (singles) return tr('coverage.singles', { singles });
+    return pairs ? tr('coverage.pairs', { pairs }) : tr('coverage.atLeastThree');
   }
   function externalBlock(ctx, p, key) {
     const box = part('div', 'external'),
@@ -1510,11 +1501,12 @@ function start(data, meta, catalogs) {
       box.append(row);
     };
     if (singles.length === 1) line(tr('coverage.single'), singles);
-    else if (singles.length) line(tr('coverage.oneOf', { count: singles.length }), singles);
+    else if (singles.length) line(tr('coverage.oneOf'), singles);
     if (any > 1 && any <= fresh.length) {
       const duplicates = path.tags.length - fresh.length;
       const excluded = duplicates ? tr('coverage.duplicate', { duplicates }) : '';
-      line(tr('coverage.anyOf', { count: fresh.length, any }) + excluded, fresh);
+      const label = singles.length ? tr('coverage.orAny', { any }) : tr('coverage.anyOf', { any });
+      line(label + excluded, fresh);
     }
     if (pairs.length && any > 2) {
       const detail = part('details', 'more');
@@ -1598,8 +1590,8 @@ function start(data, meta, catalogs) {
           const line = part('details', 'option-detail');
           const altLabel = part('summary', '', flowers(option.fee));
           altLabel.append(
-            ' · ' + points(option.score) + ' · ' + upgradeText(option) + ' · ',
-            option.index != null ? coverage(option) : tr('result.direct'),
+            ' · ' + points(option.score) + ' · ' + upgradeText(option),
+            part('span', 'coverage', option.index != null ? coverage(option) : tr('result.direct')),
           );
           line.append(altLabel);
           if (option.index != null)
@@ -1687,7 +1679,6 @@ function start(data, meta, catalogs) {
         summary.append(
           '　' + p.colors.map((i) => tones[i]).join(tr('result.separator')) + tr('result.silver'),
         );
-        if (p.index != null) summary.append(part('span', 'coverage', coverage(p)));
       }
       if (filter.weighted) summary.append(part('span', '', weightLabel(p.weight)));
       const borrower = part('span', 'borrower');
@@ -1702,6 +1693,7 @@ function start(data, meta, catalogs) {
       } else borrower.append(tr('result.owned'));
       summary.append(borrower);
       if (!pure || state.fees) summary.append(part('strong', '', flowers(p.fee)));
+      if (!pure && p.index != null) summary.append(part('span', 'coverage', coverage(p)));
       item.append(summary);
       function expand() {
         if (item.childElementCount === 1) item.append(rowBody(r, p, key));
