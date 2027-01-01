@@ -391,7 +391,7 @@ test('planner dictionaries cover UI keys and supply only known interpolation par
   const {translate} = await import('../gold/js/i18n.mjs');
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(ja).sort());
   const used = new Set(['help.notices']);
-  for (const filename of ['app', 'inventory']) {
+  for (const filename of ['app', 'inventory', 'trialView']) {
     const source = fs.readFileSync(require.resolve('../gold/js/' + filename + '.mjs'), 'utf8');
     for (const match of source.matchAll(/\btr\(\s*'([^']+)'(?:,\s*\{([^}]*)\})?/g)) {
       const [, key, args = ''] = match;
@@ -429,4 +429,88 @@ test('merge old collections once, retain removed levels and respect explicit res
   second.write(reset.next, reset.order);
   assert.equal(first.read().next[84], 75);
   assert.equal(first.levels()[84], undefined);
+});
+
+test('trial starts with the actual plan levels, without collecting suggested EP rewards', async () => {
+  const { importTrial, makeScorer, restoreTrial, rewards, toggleReward } = await import('../gold/js/trial.mjs');
+  const byId = new Map(data.cards.map(c => [c.id, c]));
+  const calculate = makeScorer(data, byId);
+  const owned = { 114: 100, 449: 75, 1475: 80, 1644: 95 };
+  const plan = { ids: [114, 1075, 449, 1475, 1644], loan: 1075, upgrades: [] };
+  const path = rules.routes(data.wiki, [2], ['White'])[0];
+  const trial = importTrial(plan, path, owned, 100, data.wiki);
+  assert.deepEqual(trial.slots.map(s => s.level), [100, 75, 80, 95, 100]);
+  assert.equal(trial.slots[4].id, 1075);
+  assert.equal(trial.person, 'White');
+  assert.equal(trial.map, 2);
+  assert.deepEqual(trial.taken, []);
+  const list = rewards(data.wiki, trial);
+  const options = list.filter(r => r.kind === 'person' && r.choice);
+  assert.equal(options.length, 2);
+  assert.ok(trial.recommended.includes(options[0].key));
+  const base = calculate(trial.slots);
+  assert.deepEqual([base.baseGold, base.same, base.cross, base.baseSilver, base.silverSame, base.total],
+    [7000, 1500, 12000, 9000, 300000, 329500]);
+  trial.taken = toggleReward([list[0].key], list, options[0]);
+  trial.taken = toggleReward(trial.taken, list, options[1]);
+  assert.deepEqual(trial.taken, [list[0].key, options[1].key]);
+  assert.deepEqual(restoreTrial(JSON.parse(JSON.stringify(trial)), data.wiki, byId, owned), trial);
+  trial.taken = toggleReward(trial.taken, list, options[1]);
+  assert.deepEqual(trial.taken, [list[0].key]);
+  const upgraded = importTrial({ ...plan, upgrades: [449] }, null, owned, 100, data.wiki);
+  assert.equal(calculate(upgraded.slots).total, 352500);
+  assert.equal(owned[449], 75);
+  assert.equal(upgraded.map, null);
+});
+
+test('trial deduplicates card, friend and EP sources and counts pink gold and silver once', async () => {
+  const { makeScorer, restoreTrial, importTrial } = await import('../gold/js/trial.mjs');
+  const byId = new Map(data.cards.map(c => [c.id, c]));
+  const calculate = makeScorer(data, byId);
+  const card = { id: 129, level: 75, missed: [] };
+  const friend = { ...card, level: 100 };
+  assert.equal(calculate([card]).total, 2800);
+  assert.equal(calculate([card, friend]).total, 3800);
+  assert.equal(calculate([card, friend], ['24', '24']).total, 3800);
+  friend.missed = ['24', '104'];
+  assert.equal(calculate([card, friend]).total, 2800);
+  assert.equal(calculate([card, friend], ['24']).total, 3800);
+  card.missed = ['104'];
+  assert.equal(calculate([card, friend]).total, 2200);
+  const ids = [114, 449, 1475, 1644, 1075];
+  const owned = box(ids);
+  const trial = importTrial({ ids, upgrades: [], loan: null }, null, owned, 100, data.wiki);
+  assert.equal(trial.friend, false);
+  assert.deepEqual(trial.slots.map(s => s.level), [75, 75, 75, 75, 75]);
+  trial.slots[4] = { ...trial.slots[0], level: 90 };
+  assert.equal(restoreTrial(trial, data.wiki, byId, owned).slots[4], null);
+  trial.friend = true;
+  assert.equal(restoreTrial(trial, data.wiki, byId, owned).slots[4].level, 90);
+});
+
+test('trial recommendations reproduce each route without selecting any rewards on import', async () => {
+  const { importTrial, rewards } = await import('../gold/js/trial.mjs');
+  const ids = [114, 449, 1475, 1644, 1075];
+  const plan = { ids, loan: 1075, upgrades: [] };
+  for (const path of rules.routes(data.wiki, [], [])) {
+    const trial = importTrial(plan, path, box(ids), 95, data.wiki);
+    assert.deepEqual(trial.taken, []);
+    const tags = rewards(data.wiki, trial)
+      .filter(r => !r.choice || trial.recommended.includes(r.key))
+      .map(r => r.id);
+    assert.deepEqual(new Set(tags), new Set(path.tags));
+  }
+});
+
+test('trial totals agree with mixed scores for every upgrade subset and loan position', async () => {
+  const { makeScorer, planSlots } = await import('../gold/js/trial.mjs');
+  const ids = [114, 449, 1475, 1644, 1075];
+  const ctx = createContext({ box: box(ids, 80), loanLevel: 95 });
+  const calculate = makeScorer(data, new Map(data.cards.map(c => [c.id, c])));
+  for (const loan of [null, ...ids]) {
+    for (const plan of mixed.plans(ctx, ids, loan)) {
+      const slots = planSlots(plan, ctx.box, ctx.loanLevel);
+      assert.equal(calculate(slots).total, plan.score);
+    }
+  }
 });

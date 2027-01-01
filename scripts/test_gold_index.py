@@ -13,6 +13,7 @@ class GoldTest(unittest.TestCase):
         self.assertIs(data, index)
         self.assertEqual({n for n, c in index["cards"].items() if "gold75" in c and "gold100" in c},
                          {n for n, c in index["cards"].items() if c["rarity"] == 4})
+        self.assertEqual(data["specialNames"]["104"], "愛嬌")
         wiki = data["wiki"]
         counts = [
             sum(len(m["success"]) for m in wiki["maps"]),

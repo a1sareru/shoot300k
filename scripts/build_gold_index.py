@@ -41,7 +41,7 @@ def enrich(index, root=ROOT, stage=None):
         growth[cid][level] = r["characteristic_id"]
         traits[cid].add(r["characteristic_id"])
 
-    pink = {}
+    pink = dict(special["silver"])
     rows = read(source("public/data/character_card.csv"))
     for n, r in enumerate(rows, 1):
         if r["rarity"] != "4":

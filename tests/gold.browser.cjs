@@ -91,6 +91,7 @@ module.exports = async function gold(browser, origin, width) {
     // Compare the help with live controls, including labels with icons.
     const pairs = [
       ['start', '[data-view="pick"]'],
+      ['start', '[data-view="trial"]'],
       ['start', '[data-view="calc"]'],
       ['start', '[data-pane="pure"] b'],
       ['start', '[data-pane="mixed"] b'],
@@ -280,6 +281,29 @@ module.exports = async function gold(browser, origin, width) {
   await click('#gh-lang');
   await click('[data-locale=zh]');
   await apply('84，560,893,1071,4,84');
+  await click('[data-view=trial]');
+  assert.equal(await find('.trial-total output').innerText(), '0 分');
+  await check('trial-empty');
+  await click('.trial-pick');
+  await find('.trial-search').fill('84');
+  await click('.trial-list [data-card="84"]');
+  assert.equal(await find('.trial-slot select').inputValue(), '75');
+  await click('.trial-friend input');
+  await find('.trial-pick').last().click();
+  assert.equal(await find('.trial-list [data-card="84"]').count(), 0);
+  await click('.trial-list [data-card="560"]');
+  await click('.trial-choice:first-child summary');
+  await click('[data-route=map][data-value="2"]');
+  await click('.trial-choice:last-child summary');
+  await click('[data-route=person][data-value="White"]');
+  await click('.trial-training input');
+  const manualScore = await find('.trial-total output').innerText();
+  await page.reload();
+  await click('[data-view=trial]');
+  assert.equal(await find('.trial-total output').innerText(), manualScore);
+  assert.ok(!(await find('.trial-friend input').isChecked()));
+  assert.equal(await find('.trial-training input:checked').count(), 1);
+  await click('[data-view=calc]');
   assert.equal(await find('#gh-out').inputValue(), '84,560,893,1071,4|-');
   assert.equal(await copyBackup(), '84,560,893,1071,4|-');
   assert.equal(await find('.entry-row textarea').count(), 1);
@@ -336,6 +360,32 @@ module.exports = async function gold(browser, origin, width) {
   }
   await checkImage();
   await check('pure');
+  const score = find('.trial-total output');
+  const trialLevels = () => find('.trial-slot select').evaluateAll(inputs => inputs.map(el => Number(el.value)));
+  const cardPoints = await find('.group[open] .card-points').first().innerText();
+  await click('.group[open] .trial-import');
+  assert.ok(cardPoints.endsWith(await score.innerText()));
+  assert.deepEqual(await trialLevels(), [100, 100, 100, 100, 100]);
+  assert.equal(await find('.trial-training input:checked').count(), 0);
+  assert.ok(await find('.trial-recommended').count());
+  if (mobile) {
+    const height = width === 320 ? 568 : 640;
+    await page.setViewportSize({ width, height });
+    const tops = await find('.trial-pick').evaluateAll(items => items.map(el => el.getBoundingClientRect().top));
+    assert.equal(new Set(tops).size, 1);
+    assert.equal(await find('.trial-source-row').count(), 3);
+    const total = await score.boundingBox();
+    assert.ok(total.y + total.height <= height, JSON.stringify(total));
+    if (process.env.GOLD_SHOTS) await page.screenshot({ path: path.join(process.env.GOLD_SHOTS, `gold-${width}-screen.png`) });
+    await page.setViewportSize({ width, height: 920 });
+    await click('.trial-pick');
+    await click('.trial-remove');
+    assert.equal(await find('.trial-slot select').count(), 4);
+    await click('[data-view=calc]');
+    await click('.group[open] .trial-import');
+  }
+  await check('trial-pure');
+  await click('[data-view=calc]');
   assert.equal(await find('.group').count(), 20);
   const icon = find('.group[open] .borrower img');
   assert.equal(await icon.getAttribute('src'), await find('.group[open] .roster:has(span.tap) img').first().getAttribute('src'));
@@ -559,6 +609,13 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('#sources-key').innerText(), /育成金特性来源/);
   assert.match(await find('.group[open]>summary .flower').first().innerText(), /金花 × 5/);
   await check('mixed');
+  await click('.group[open] .trial-import');
+  assert.equal(await score.innerText(), '352,500 分');
+  assert.deepEqual(await trialLevels(), [100, 100, 75, 75, 100]);
+  await click('[data-view=calc]');
+  await click('.group[open] .option-detail .trial-import');
+  assert.equal(await score.innerText(), '329,500 分');
+  await click('[data-view=calc]');
   await checkImage();
   await click('.group[open] .skill');
   assert.match(await find('.effect').innerText(), /Lv.5/);
@@ -611,7 +668,7 @@ module.exports = async function gold(browser, origin, width) {
   await click('#gh-lang');
   await click('[data-locale=ja]');
   assert.match(await find('#scope').innerText(), /金枠特性と銀枠特性/);
-  assert.match(await find('.group[open]>summary').innerText(), /スコア329,500/);
+  assert.match(await find('.group[open]>summary').innerText(), /^329,500/);
   await checkTraitChoices(
     '育成で必要な金枠特性は最少1種類。どれでも2種類集めれば35万達成',
     '以下の特性をどれか1つ獲得すれば35万達成',
@@ -622,6 +679,53 @@ module.exports = async function gold(browser, origin, width) {
   assert.doesNotMatch(await find('#gh-result').innerText(), /金特性|銀特性|育成時の|\d点|育成先|[①②③]/);
   assert.match(await find('#advice').innerText(), /^現在の条件では、カードだけでの最高スコアは329,500です。\s*あと/);
   await check('external-ja');
+  await click('.group[open] .trial-import');
+  assert.equal(await score.innerText(), '329,500');
+  assert.deepEqual(await trialLevels(), [100, 75, 75, 75, 100]);
+  assert.equal(await find('.trial-training input:checked').count(), 0);
+  const goldCounts = () => find('.trial-card-tags').evaluateAll(cards =>
+    cards.map(card => card.firstElementChild.querySelectorAll('input').length));
+  assert.deepEqual(await goldCounts(), [2, 1, 1, 1, 2]);
+  if (mobile) {
+    assert.deepEqual(await find('.trial-kind').allTextContents(), ['金枠特性', '銀枠特性']);
+    const y = await find('.trial-card-tags > :last-child').evaluateAll(tags =>
+      tags.map(tag => tag.getBoundingClientRect().top));
+    assert.equal(new Set(y).size, 1);
+    assert.equal(await find('.trial-locked:visible').count(), 3);
+  }
+  const branches = find('.trial-ep').filter({ hasText: 'ホワイトを探せ！' }).locator('input');
+  await branches.first().check();
+  assert.notEqual(await score.innerText(), '329,500');
+  const tagLayout = () => find('.trial-slot .trial-tag').evaluateAll(tags =>
+    tags.map(tag => [tag.offsetLeft, tag.offsetTop, tag.offsetWidth, tag.offsetHeight]));
+  const beforeBranch = await tagLayout();
+  await branches.last().check();
+  assert.ok(await find('.trial-slot .duplicate').count());
+  assert.deepEqual(await tagLayout(), beforeBranch);
+  assert.equal(await branches.first().isChecked(), false);
+  await check('trial-ja');
+  await click('.trial-choice:first-child summary');
+  await click('[data-route=map][data-value="1"]');
+  assert.ok(await branches.last().isChecked());
+  assert.equal(await find('[data-route=map] input:checked').count(), 1);
+  await click('.trial-training button');
+  assert.equal(await score.innerText(), '329,500');
+  await find('.trial-slot select').nth(1).selectOption('100');
+  assert.deepEqual(await goldCounts(), [2, 2, 1, 1, 2]);
+  assert.equal(await score.innerText(), '352,500');
+  await click('.trial-slot .trial-tag');
+  assert.notEqual(await score.innerText(), '352,500');
+  await find('.trial-pick').last().click();
+  await find('.trial-search').fill('114');
+  await click('.trial-list [data-card="114"]');
+  assert.ok(await find('.trial-slot .duplicate').count());
+  await click('.trial-pick');
+  await find('.trial-search').fill('1075');
+  assert.equal(await find('.trial-list [data-card="1075"]').count(), 0);
+  await click('.trial-dialog .bar button:last-child');
+  await click('[data-view=calc]');
+  assert.equal(await find('#gh-out').inputValue(), '114,449,1475,1644,4|100:114');
+  assert.ok(await find('.group[open]').count());
   assert.equal(await find('#min-traits').inputValue(), '1');
   assert.equal(await find('#any-traits').inputValue(), '2');
   const example = find('.group > summary').filter({ hasText: '最少2種類。どれでも3種類' }).first();
@@ -640,7 +744,7 @@ module.exports = async function gold(browser, origin, width) {
   await click('#stats .seg button:last-child');
   await find('#cancel').waitFor({ state: 'hidden' });
   if (mobile) await click('.group > summary');
-  assert.match(await find('.group[open]>summary').innerText(), /スコア341,000/);
+  assert.match(await find('.group[open]>summary').innerText(), /^341,000/);
   assert.equal(await find('.group[open] .coverage').innerText(), '育成で金枠特性をどれでもあと1種類獲得すれば35万達成');
   assert.equal(await find('.group[open] .external > .token-row').count(), 1);
   assert.equal(await find('.group[open] .external > .token-row .token').count(), 8);

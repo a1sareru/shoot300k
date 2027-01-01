@@ -1,3 +1,4 @@
+import { createTrialView } from './trialView.mjs';
 import { plannerData } from './cards.mjs';
 import { translate } from './i18n.mjs';
 import { levels as nums, inventory, storageKey, collection, collectionKey, splitBackup } from './inventory.mjs';
@@ -1129,6 +1130,28 @@ function start(data, meta, catalogs) {
     }, 'save-team cursor-interaction');
     return button;
   }
+  const trial = createTrialView({
+    host: $('#gh-trial'), data, byId, box: () => state.box, tr, part, caption, localName,
+    matches, searchTerm, available, labels,
+  });
+  let resultScroll = 0;
+  function switchView(next) {
+    if (view === 'calc' && next !== 'calc') resultScroll = window.scrollY;
+    view = next;
+    pinned = null;
+    if (view === 'calc') selected.clear();
+    render();
+    window.scrollTo(0, view === 'calc' ? resultScroll : 0);
+  }
+  function trialButton(team, ctx) {
+    return action(tr('trial.import'), () => {
+      trial.load(team, ctx.paths[team.index], loanLevel);
+      switchView('trial');
+    }, 'trial-import cursor-interaction');
+  }
+  function cardPoints(team) {
+    return part('span', 'card-points', tr('trial.cardScore', { points: trial.cardScore(team, loanLevel) }));
+  }
   function compareButton(team) {
     const b = part('button', 'compare-btn cursor-interaction', tr('result.compare'));
     b.addEventListener('click', () => {
@@ -1400,6 +1423,7 @@ function start(data, meta, catalogs) {
       [tr('help.before'), guideList(...notices)],
       [tr('help.mode'), tr('help.modeText')],
       [tr('help.choose'), part('span', 'guide-lines', tr('help.chooseText'))],
+      [tr('trial.tab'), tr('trial.help')],
       [tr('help.tips'), guideList(tr('help.tipsPure'), tr('help.tipsMixed'), tr('help.tipsMap'))],
       [tr('help.backup'), tr('help.backupText')],
     ]);
@@ -1668,7 +1692,8 @@ function start(data, meta, catalogs) {
     for (const id of p.ids) crew.append(member(id, id === p.loan, key));
     content.append(crew);
     const bar = part('div', 'plan-info');
-    if (!p.parts || state.fees) bar.append(part('span', '', upgradeText(p)));
+    if (variant && p.parts) bar.append(cardPoints(p));
+    if (!p.parts || state.fees || p.upgrades.length) bar.append(part('span', '', upgradeText(p)));
     if (p.parts) {
       const { base, cross, same } = p.parts;
       const breakdown = part('span', 'hint score-parts');
@@ -1692,7 +1717,7 @@ function start(data, meta, catalogs) {
       lock.append(sourceIcon('lock'), tr('trait.locked'));
       bar.append(lock);
     }
-    bar.append(compareButton(p), saveButton(p, r.ctx));
+    bar.append(compareButton(p), trialButton(p, r.ctx), saveButton(p, r.ctx));
     content.append(bar);
     if (p.parts) {
       const path = r.ctx.paths[p.index];
@@ -1739,7 +1764,8 @@ function start(data, meta, catalogs) {
             ' · ' + points(option.score) + ' · ' + upgradeText(option),
             part('span', 'coverage', option.index != null ? coverage(r.ctx, option) : tr('result.direct')),
           );
-          line.append(altLabel, saveButton({ ...option, colors: p.colors }, r.ctx));
+          const alternative = { ...option, colors: p.colors };
+          line.append(altLabel, trialButton(alternative, r.ctx), saveButton(alternative, r.ctx));
           if (option.index != null)
             line.append(externalBlock(r.ctx, option, key + '-' + option.upgrades.join('-')));
           else line.append(part('p', 'hint', tr('result.internal')));
@@ -1820,7 +1846,7 @@ function start(data, meta, catalogs) {
         summary = part('summary', '', points(p.score));
       if (pure) {
         const path = r.ctx.paths[p.index];
-        summary.append('　' + routeTitle(path), trait(path.target, ['person']));
+        summary.append(cardPoints(p), '　' + routeTitle(path), trait(path.target, ['person']));
       } else {
         const tones = tr('result.colors');
         summary.append(
@@ -2006,6 +2032,11 @@ function start(data, meta, catalogs) {
     set('[data-pane="mixed"] small', tr('mode.mixedTip'));
     set('[data-view="calc"]', tr('nav.calc'));
     set('[data-view="pick"]', tr('nav.cards'));
+    set('[data-view="trial"]', tr('trial.tab'));
+    $('.gh-dashboard').hidden = view === 'trial';
+    $('#gh-trial').hidden = view !== 'trial';
+    $('#gh-undo').hidden = view === 'trial';
+    if (view === 'trial') trial.render();
     set('#gh-return', pinned ? tr('nav.backResults') : tr('nav.backCalc'));
     set('#gh-side-title', tr('result.pinned'));
     $('#gh-dismiss').setAttribute('aria-label', tr('result.close'));
@@ -2280,9 +2311,8 @@ function start(data, meta, catalogs) {
     }
     if (d.view || b.id === 'gh-return') {
       if (d.view === 'pick' && !current().length) state.editor = 'own';
-      view = d.view || 'calc';
-      pinned = null;
-      if (view === 'calc') selected.clear();
+      switchView(d.view || 'calc');
+      return;
     }
     if (b.id === 'gh-lv-filter') {
       if ($('#gh-filters').hidden) $('#gh-filters').hidden = false;
