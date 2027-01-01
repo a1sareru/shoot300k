@@ -75,8 +75,11 @@ function start(data, meta, catalogs) {
   const required = new Set();
   let mustAdjusted = false;
   const pageSize = 20;
+  const budgets = {
+    pure: { unlimited: true, value: '5' },
+    mixed: { unlimited: true, value: '5' },
+  };
   let pinned = null,
-    ignoreFee = true,
     cacheState = 'ok',
     lastSaved = null,
     job = null;
@@ -512,9 +515,11 @@ function start(data, meta, catalogs) {
       filters,
       loanLevel,
       allowLoan,
-      ignoreFee,
+      ignoreFee: budgets.mixed.unlimited,
+      pureIgnoreFee: budgets.pure.unlimited,
+      pureBudget: budgets.pure.value,
       threshold: $('#threshold').value,
-      budget: $('#budget').value,
+      budget: budgets.mixed.value,
       map: [...choices.map],
       people: [...people.pure],
       mixedPeople: [...people.mixed],
@@ -585,9 +590,12 @@ function start(data, meta, catalogs) {
       for (const id of c.must) required.add(id);
       if (nums.includes(c.loanLevel)) loanLevel = c.loanLevel;
       allowLoan = c.allowLoan !== false;
-      ignoreFee = c.ignoreFee !== false;
+      budgets.mixed.unlimited = c.ignoreFee !== false;
+      budgets.pure.unlimited = c.pureIgnoreFee !== false;
+      for (const [mode, value] of [['mixed', c.budget], ['pure', c.pureBudget]]) {
+        if (value !== '' && Number.isSafeInteger(+value) && +value >= 0) budgets[mode].value = String(value);
+      }
       options.showNumber = !!c.numbers;
-      if (c.budget !== '' && Number.isSafeInteger(+c.budget) && +c.budget >= 0) $('#budget').value = c.budget;
       if (c.threshold !== '' && Number.isFinite(+c.threshold) && +c.threshold >= 0)
         $('#threshold').value = c.threshold;
       lastSaved = value;
@@ -688,7 +696,9 @@ function start(data, meta, catalogs) {
     $('.gold').setAttribute('aria-label', $('h2').textContent);
     set('#old-site', tr('nav.legacy'));
     $('#pure-options').hidden = mixed;
-    $('#mixed-options').hidden = !mixed;
+    $('#budget-options .seg').hidden = !mixed;
+    const { unlimited: ignoreFee, value } = budgets[state.pane];
+    if ($('#budget').value !== value) $('#budget').value = value;
     $('#gh-free-check').checked = ignoreFee;
     $('#budget-control').hidden = ignoreFee;
     $('[data-step=up]').setAttribute('aria-label', tr('budget.more'));
@@ -725,13 +735,14 @@ function start(data, meta, catalogs) {
     $('#status').hidden = !!job && job.mode !== state.pane;
   }
   $('#gh-free-check').onchange = (e) => {
-    ignoreFee = e.target.checked;
-    discard('mixed');
+    budgets[state.pane].unlimited = e.target.checked;
+    discard(state.pane);
     render();
   };
   for (const key of ['budget', 'threshold'])
     $('#' + key).oninput = () => {
-      discard(key === 'budget' ? 'mixed' : 'pure');
+      if (key === 'budget') budgets[state.pane].value = $('#budget').value;
+      discard(state.pane);
       preview();
       save();
       paintCache();
@@ -743,7 +754,7 @@ function start(data, meta, catalogs) {
     return {
       box: state.box,
       threshold: Math.round($('#threshold').valueAsNumber * 10000),
-      limit: ignoreFee ? Infinity : $('#budget').valueAsNumber,
+      limit: budgets[state.pane].unlimited ? Infinity : $('#budget').valueAsNumber,
       sort: state.sort,
       rank: state.rank,
       fees: state.fees,
@@ -777,12 +788,12 @@ function start(data, meta, catalogs) {
     }
     mustAdjusted = false;
     $('#must-update').textContent = '';
-    if (
-      pure
-        ? !(opt.threshold >= 0 && Number.isSafeInteger(opt.threshold))
-        : !(opt.limit >= 0 && (ignoreFee || Number.isSafeInteger(opt.limit)))
-    ) {
-      status.textContent = pure ? tr('calc.invalidMinimum') : tr('calc.invalidBudget');
+    if (pure && !(opt.threshold >= 0 && Number.isSafeInteger(opt.threshold))) {
+      status.textContent = tr('calc.invalidMinimum');
+      return;
+    }
+    if (!budgets[mode].unlimited && !(opt.limit >= 0 && Number.isSafeInteger(opt.limit))) {
+      status.textContent = tr('calc.invalidBudget');
       return;
     }
     choosing = '';

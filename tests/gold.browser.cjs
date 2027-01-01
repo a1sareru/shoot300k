@@ -437,6 +437,12 @@ module.exports = async function gold(browser, origin, width) {
   await click('[data-view=calc]');
   assert.equal(await find('#gh-levels').inputValue(), '90:84,560,893,1071');
   await click('#gh-undo');
+  assert.ok(await find('#gh-free-check').isChecked());
+  await click('#gh-free-check');
+  await find('#budget').fill('-1');
+  await click('#gh-run');
+  assert.match(await find('#status').innerText(), /可用金花/);
+  await find('#budget').fill('2');
   await click('[data-pane=mixed]');
   assert.match(await find('#scope').innerText(), /不计入铜框和无框特性/);
   assert.ok(await find('#gh-free-check').isChecked());
@@ -445,7 +451,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.equal(await find('#budget').getAttribute('type'), 'number');
   assert.match(await find('#gh-loan').innerText(), /好友卡 Lv\./);
   if (mobile) {
-    const sort = await find('#mixed-options .seg').boundingBox();
+    const sort = await find('#budget-options .seg').boundingBox();
     assert.ok(sort.width < width * 0.85 && Math.abs(sort.x + sort.width / 2 - width / 2) < 2);
   }
   assert.match(await find('[data-choose=people]').innerText(), mobile ? /育成角色\(0\)/ : /不限/);
@@ -676,6 +682,8 @@ module.exports = async function gold(browser, origin, width) {
   assert.ok(await skill('some', '体力-1').isChecked());
   await rule('some').uncheck();
   await click('[data-pane=pure]');
+  assert.ok(await find('#budget').isVisible());
+  assert.equal(await find('#budget').inputValue(), '2');
   assert.equal(await find('#threshold').inputValue(), '81.5');
   assert.equal(await find('[data-rank=fees]').getAttribute('aria-pressed'), 'true');
   assert.ok(await skill('all', '属性-3').isChecked());

@@ -148,6 +148,13 @@ test('gold costs skip a duplicate Lv.100 unlock and use the selected route', () 
   assert.equal(p.fee, 4);
   assert.deepEqual(p.upgrades, [84, 381, 893, 1071]);
   assert.equal(r.meta.directory[0].value, 4);
+  for (const fees of [true, false]) {
+    const search = (limit) => golden(createContext({ ...cfg, fees, limit }));
+    assert.equal(search(4).meta.total, 1);
+    assert.equal(search(3).meta.total, 0);
+    assert.deepEqual(search(0).meta.directory, []);
+  }
+  assert.equal(golden(createContext({ ...cfg, box: box(Object.keys(cfg.box), 100), limit: 0 })).meta.total, 1);
 });
 
 test('one route at a time, original Japanese option numbers, and guaranteed subsets', () => {

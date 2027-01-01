@@ -143,7 +143,7 @@
             <button data-rank="score"></button><button data-rank="fees"></button>
           </div>
         </div>
-        <div class="adjust" id="mixed-options" hidden>
+        <div class="adjust" id="budget-options">
           <label for="budget" id="budget-label"></label>
           <div id="budget-control" hidden>
             <input id="budget" type="number" inputmode="numeric" min="0" step="1" value="5" disabled>
@@ -151,7 +151,7 @@
             <button data-step="down" aria-controls="budget"></button>
           </div>
           <label class="cost" id="gh-free"><input type="checkbox" id="gh-free-check" checked><span></span></label>
-          <div class="seg"><button data-sort="fees"></button><button data-sort="skill"></button></div>
+          <div class="seg" hidden><button data-sort="fees"></button><button data-sort="skill"></button></div>
         </div>
         <div id="gh-submit" class="bar"><span id="gh-summary"></span><button id="cancel" hidden></button><button class="solid" id="gh-run"></button></div>
         <div class="scope-line"><span id="scope"></span><span id="sources-key"></span></div>

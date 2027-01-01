@@ -30,7 +30,8 @@ function empty() {
   return { meta: { total: 0, directory: [], scoreCount: 0 }, page: () => [] };
 }
 export function golden(ctx, progress = () => {}) {
-  const { box, cards, byId, threshold, allowLoan, loanLevel, masks, fees, rank, must } = ctx;
+  const { box, cards, byId, threshold, allowLoan, loanLevel, masks, limit, rank, must } = ctx;
+  const fees = ctx.fees || Number.isFinite(limit);
   const minimum = maxScores.findIndex((v) => v >= threshold);
   const maxOuter = Math.max(...masks.map(count));
   const grouped = [new Map(), new Map()];
@@ -121,6 +122,7 @@ export function golden(ctx, progress = () => {}) {
           }
         }
       }
+      if (payment.fee > limit) return;
       const row = { score: best.score, weight, index, loan, ...payment };
       if (details) {
         row.ids = ids.slice();

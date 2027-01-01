@@ -2290,7 +2290,7 @@ body {
   }
 }
 @container (width < 690px) {
-  #planner #mixed-options {
+  #planner #budget-options {
     display: grid;
     grid-template-columns: auto auto 1fr;
     justify-items: start;
@@ -2300,12 +2300,12 @@ body {
   #planner #gh-free {
     min-height: 25px;
   }
-  #planner #mixed-options .seg {
+  #planner #budget-options .seg {
     grid-column: 1 / -1;
     width: max-content;
     margin-inline: auto;
   }
-  #planner #mixed-options .seg button {
+  #planner #budget-options .seg button {
     min-height: 26px;
     padding-inline: 5px;
   }
