@@ -518,3 +518,9 @@ html[lang="ja"] .guide-ja, .guide-ja:empty { display: none; }
     .calculator .pair-limit { font-size: 12px; gap: 3px; }
     .calculator .pair-limit input[type=number] { width: 3.5em; }
 }
+
+.calculator .save-team {
+    font-size: 12px;
+    padding: 5px 7px;
+    margin-top: auto;
+}

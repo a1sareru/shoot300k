@@ -232,6 +232,8 @@
   "pure.scoreUnit": "通りのスコア",
   "pure.teams": " 組 · ",
   "pure.theory": "育成で手に入る金枠特性を含めた理論値 · ",
+  "result.saveImage": "編成画像を保存",
+  "result.imageError": "画像を作成できませんでした。カード画像の読み込みを確認してから再度お試しください。",
   "result.changed": "所持カードが変更されました。再計算してください。",
   "result.cheaper": "金花を節約する方法",
   "result.close": "編成を閉じる",

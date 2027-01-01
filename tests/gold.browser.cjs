@@ -298,6 +298,36 @@ module.exports = async function gold(browser, origin, width) {
   assert.ok(await parts.evaluateAll(items => items.every(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)));
   assert.ok(await find('.group[open] .option').count());
   assert.doesNotMatch(await find('.group[open] .option').first().innerText(), /^[①②③]/);
+  async function checkImage() {
+    const body = find('.group[open] > .team-detail').first();
+    const ids = await body.locator(':scope > .crew .card-link').evaluateAll(
+      links => links.map(a => a.href.split('_').pop()),
+    );
+    const events = await body.locator(':scope > .routes .ep, :scope > .external > .routes .ep').count();
+    const expected = await body.evaluate(el => {
+      const result = el.querySelector(':scope > .external') || el;
+      return Array.from(result.querySelectorAll(
+        ':scope > .route-head .tagset, :scope > .routes .ep-title, :scope > .routes .option, :scope > .token-row, :scope > .routes .token',
+      ), node => node.matches('.token') ? node.querySelector('[lang=ja]').textContent : node.firstChild.textContent);
+    });
+    await page.evaluate(() => {
+      const proto = CanvasRenderingContext2D.prototype;
+      const original = proto.fillText;
+      const lines = [];
+      proto.fillText = function (text, ...args) {
+        lines.push(text);
+        original.call(this, text, ...args);
+      };
+      window.readImage = () => {
+        proto.fillText = original;
+        return lines.join('');
+      };
+    });
+    await require('./teamImage.cjs')(page, body.locator('.save-team').first(), ids, 780 + events * 62);
+    const rendered = await page.evaluate(() => window.readImage());
+    for (const text of expected) assert.ok(rendered.includes(text), text);
+  }
+  await checkImage();
   await check('pure');
   assert.equal(await find('.group').count(), 20);
   const icon = find('.group[open] .borrower img');
@@ -522,6 +552,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('#sources-key').innerText(), /育成金特性来源/);
   assert.match(await find('.group[open]>summary .flower').first().innerText(), /金花 × 5/);
   await check('mixed');
+  await checkImage();
   await click('.group[open] .skill');
   assert.match(await find('.effect').innerText(), /Lv.5/);
   assert.match(await find('.effect .skill-full').innerText(), /「.+」/);
@@ -563,6 +594,7 @@ module.exports = async function gold(browser, origin, width) {
       assert.ok((await row.locator('.tagset').boundingBox()).y > (await row.boundingBox()).y + 12);
     }
   }
+  await checkImage();
   await checkTraitChoices(
     '育成金特性：最少 1 种，任选 2 种即可达到 35 万分',
     '任选 1 种即可达到 35 万分',
@@ -578,6 +610,7 @@ module.exports = async function gold(browser, origin, width) {
     '以下の特性をどれか1つ獲得すれば35万達成',
     'または、以下の特性をどれでも2種類獲得',
   );
+  await checkImage();
   assert.match(await find('#sources-key').innerText(), /スポットエピ/);
   assert.doesNotMatch(await find('#gh-result').innerText(), /金特性|銀特性|育成時の|\d点|育成先|[①②③]/);
   assert.match(await find('#advice').innerText(), /^現在の条件では、カードだけでの最高スコアは329,500です。\s*あと/);

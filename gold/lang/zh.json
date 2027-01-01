@@ -232,6 +232,8 @@
   "pure.scoreUnit": " 档分数",
   "pure.teams": " 队 · ",
   "pure.theory": "理论分含所列育成金特性 · ",
+  "result.saveImage": "保存卡组图片",
+  "result.imageError": "无法生成卡组图片，请检查卡图是否加载成功后重试。",
   "result.changed": "持有卡已变更，请重新计算。",
   "result.cheaper": "更省金花的方案",
   "result.close": "关闭队伍",

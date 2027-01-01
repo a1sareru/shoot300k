@@ -1051,6 +1051,78 @@ function start(data, meta, catalogs) {
     return ids ? `${ids}|${levels || '-'}` : '';
   }
   const parse = (top, lower) => io.parse(top, lower, state.box, tr, shared?.levels());
+  // Read only this plan, including closed EP details but excluding sibling alternatives.
+  function imageGuide(body, team, ctx) {
+    const result = body.querySelector(':scope > .external') || body;
+    const rows = [];
+    const hint = body.querySelector(':scope > .plan-info > .hint');
+    const summary = body.parentElement?.querySelector(':scope > summary .coverage');
+    const extra = team.parts || team.index == null ? '' : summary?.textContent || coverage(ctx, team);
+    const text = hint?.textContent || (team.index == null ? tr('result.direct') : '');
+    rows.push({ text: text || extra, hint: text ? extra : '' });
+    const traits = el => Array.from(el.querySelectorAll('.token [lang="ja"]'), t => t.textContent);
+    for (const line of result.querySelectorAll(':scope > .token-row')) {
+      rows.push({ text: line.firstChild.textContent, hint: traits(line).join('　') });
+    }
+    const pairs = result.querySelector(':scope > .more');
+    if (pairs) {
+      rows.push({
+        text: pairs.querySelector('summary').textContent,
+        hint: Array.from(pairs.querySelectorAll('.tagset'), pair => traits(pair).join(' + ')).join('　／　'),
+      });
+    }
+    const head = result.querySelector(':scope > .route-head .tagset');
+    if (head) rows.push({ heading: head.firstChild.textContent, reward: traits(head).join(' · ') });
+    for (const ep of result.querySelectorAll(':scope > .routes .ep')) {
+      const option = ep.querySelector('.option');
+      rows.push({
+        source: ep.querySelector('.source').textContent.replace(/^★/, ''),
+        text: ep.querySelector('.ep-title').textContent,
+        hint: option ? '→ ' + option.textContent : '',
+        reward: traits(ep).join(' · '),
+      });
+    }
+    return rows;
+  }
+  function saveButton(team, ctx) {
+    const button = action(tr('result.saveImage'), async () => {
+      button.disabled = true;
+      try {
+        const title = team.parts
+          ? tr('mode.pure')
+          : team.colors.map(i => tr('result.colors')[i]).join(tr('result.separator')) + tr('result.silver');
+        const summary = points(team.score) + '  ·  ' + tr('budget.unit') + ' × ' + team.fee;
+        const context = ctx || createContext(data, parameters());
+        // The pinned sidebar only shows portraits. Render its refreshed plan offscreen.
+        const body = button.closest('.option-detail, .team-detail') || rowBody({ ctx: context }, team, 'pin', true);
+        const crew = body.closest('.team-detail').querySelector(':scope > .crew');
+        const members = Array.from(crew.children, (item, i) => {
+          const id = team.ids[i];
+          const upgrade = team.upgrades.includes(id);
+          const traits = Array.from(item.querySelectorAll('.pair .token'), token => {
+            const locked = !upgrade && token.querySelector('svg');
+            return token.textContent + (locked ? ' (' + tr('trait.locked') + ')' : '');
+          });
+          return {
+            id, name: item.querySelector('.work').textContent + ' ' + item.querySelector('.person').textContent,
+            image: item.querySelector('.card-link img').src,
+            detail: traits.join(' · '),
+            status: item.querySelector('.tap').textContent.replace(' ↻', '') + (upgrade ? ' → 100' : ''),
+            highlight: id === team.loan,
+          };
+        });
+        const guide = imageGuide(body, team, context);
+        const { saveTeamImage } = await import('./teamImage.mjs');
+        await saveTeamImage({ title, summary, members, guide });
+      } catch (error) {
+        console.error(error);
+        alert(tr('result.imageError'));
+      } finally {
+        button.disabled = false;
+      }
+    }, 'save-team cursor-interaction');
+    return button;
+  }
   function compareButton(team) {
     const b = part('button', 'compare-btn cursor-interaction', tr('result.compare'));
     b.addEventListener('click', () => {
@@ -1075,7 +1147,7 @@ function start(data, meta, catalogs) {
     if (cur) {
       const line = part('p', 'pin-line', points(cur.score) + '　');
       if (!cur.parts || state.fees) line.append(flowers(cur.fee));
-      box.append(line);
+      box.append(line, saveButton(cur, results[state.pane]?.ctx));
     } else box.append(part('p', 'pin-line', tr('result.changed')));
   }
   const entry = $('#gh-out'),
@@ -1614,7 +1686,7 @@ function start(data, meta, catalogs) {
       lock.append(sourceIcon('lock'), tr('trait.locked'));
       bar.append(lock);
     }
-    bar.append(compareButton(p));
+    bar.append(compareButton(p), saveButton(p, r.ctx));
     content.append(bar);
     if (p.parts) {
       const path = r.ctx.paths[p.index];
@@ -1637,6 +1709,7 @@ function start(data, meta, catalogs) {
       }
     } else {
       if (p.index != null) content.append(externalBlock(r.ctx, p, key));
+      if (variant) return content;
       const extras = part('details', 'alternatives'),
         list = [];
       for (const option of plans({ ...r.ctx, box: state.box }, p.ids, p.loan)) {
@@ -1660,7 +1733,7 @@ function start(data, meta, catalogs) {
             ' · ' + points(option.score) + ' · ' + upgradeText(option),
             part('span', 'coverage', option.index != null ? coverage(r.ctx, option) : tr('result.direct')),
           );
-          line.append(altLabel);
+          line.append(altLabel, saveButton({ ...option, colors: p.colors }, r.ctx));
           if (option.index != null)
             line.append(externalBlock(r.ctx, option, key + '-' + option.upgrades.join('-')));
           else line.append(part('p', 'hint', tr('result.internal')));

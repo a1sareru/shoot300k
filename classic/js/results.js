@@ -25,6 +25,37 @@ function traitTags(tags, traits) {
     }).join("");
 }
 
+function saveButton(id) {
+    return `<button type="button" class="save-team" data-fifth="${id}">${getI18n("ui.saveImage")}</button>`;
+}
+
+async function saveTeam(button, state) {
+    button.disabled = true;
+    try {
+        const group = button.closest(".result-group");
+        const fixed = Array.from(group.querySelectorAll(".team-grid:first-of-type .team-card"), el => Number(el.dataset.id));
+        const members = [...fixed.slice(0, 4), Number(button.dataset.fifth)].map(id => {
+            const card = state.cards[id];
+            const missing = !state.owned.has(id);
+            return {
+                id, name: card.title, image: `public/images/card_icons/Card_icon_${id}.png`,
+                detail: card.tags.map(tag => state.traits[tag]?.[1] || "#" + tag).join(" · "),
+                status: missing ? getI18n("ui.unowned") : "", highlight: missing,
+            };
+        });
+        const count = members.filter(m => m.highlight).length;
+        const title = group.dataset.colors.split(",").map(i => getI18n(colorKeys[i - 1])).join(" × ");
+        const summary = count ? getI18n("ui.missing", {count}) : getI18n("ui.owned");
+        const {saveTeamImage} = await import("../public/teamImage.mjs?v=dev");
+        await saveTeamImage({title, summary, members});
+    } catch (error) {
+        console.error(error);
+        alert(getI18n("ui.saveImageError"));
+    } finally {
+        button.disabled = false;
+    }
+}
+
 function teamCard(id, state, best, candidate) {
     const card = state.cards[id];
     const missing = state.owned.has(id) ? "" : state.prophecy ? "card-unowned-prophecy" : "card-unowned-calc";
@@ -42,6 +73,7 @@ function teamCard(id, state, best, candidate) {
         ${candidate ? "" : `<div class="team-tags">${traitTags(card.tags, state.traits)}</div>`}
         ${best ? `<span class="best" role="img" aria-label="${escapeHTML(getI18n("ui.best"))}">★</span>` : ""}
         <div class="card-skills">${card.skills.map(key => skillHTML(key, card.attribute)).join("")}</div>
+        ${candidate ? saveButton(id) : ""}
     </div>`;
 }
 
@@ -56,7 +88,7 @@ function teamHTML(row, state, rank) {
     const choices = choice ? `<div class="candidate-label">${traitTags(row.t, state.traits)} <span>${getI18n("ui.candidates")}</span></div>
         <div class="team-grid candidates">${candidates}</div>` : "";
     return `<article class="result-group" data-colors="${row.c.join(",")}">
-        <header><b>#${rank}</b> ${colors}<span>${missing}</span><strong class="team-score">${score}</strong></header>
+        <header><b>#${rank}</b> ${colors}<span>${missing}</span><strong class="team-score">${score}</strong>${choice ? "" : saveButton(row.a[0])}</header>
         <div class="team-grid ${choice ? "fixed-four" : ""}">${fixed}${choice ? "" : candidates}</div>
         ${choices}
     </article>`;
@@ -110,6 +142,10 @@ function renderPage(tab, state, goToPage) {
         return;
     }
     teams.replaceChildren();
+    teams.onclick = event => {
+        const button = event.target.closest(".save-team");
+        if (button) saveTeam(button, state);
+    };
     let next = paged ? offset : 0;
     function appendBatch(count = size) {
         const batch = rows.slice(next, next + count);

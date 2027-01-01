@@ -685,6 +685,9 @@ async function desktop(browser) {
     await submit();
     await results.nth(1).waitFor();
     assert.equal(await results.count(), 2);
+    const save = results.first().locator(".save-team").last();
+    const fixed = await results.first().locator(".team-card").evaluateAll(cards => cards.slice(0, 4).map(c => c.dataset.id));
+    await require("./teamImage.cjs")(page, save, [...fixed, await save.getAttribute("data-fifth")]);
     assert.ok(await blocked.isHidden());
     await click("#calc-only-owned-all");
     assert.ok(await blocked.isHidden());

@@ -2934,3 +2934,16 @@ body {
     display: none;
   }
 }
+
+#planner .save-team {
+  border: 1px solid var(--control-line);
+  border-radius: 4px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 12px;
+  padding: 4px 8px;
+  margin-block: 3px;
+}
+#planner .save-team:hover {
+  background: var(--tint);
+}
