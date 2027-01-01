@@ -126,7 +126,7 @@ module.exports = async function gold(browser, origin, width) {
   await find('#gh-run').waitFor();
   assert.equal(await page.title(), 'Golden Deck for mhyk @ shoot300k');
   assert.equal(await find('#gh-out').inputValue(), '');
-  assert.match(await find('#scope').innerText(), /金、银特性/);
+  assert.match(await find('#scope').innerText(), /金特性和银特性/);
   assert.equal(await find('#forget').count(), 0);
   assert.equal(await find('#how-title').innerText(), '帮助');
   assert.equal(await find('#guide-tabs [role=tab]').count(), 5);
@@ -220,11 +220,11 @@ module.exports = async function gold(browser, origin, width) {
   await find('.guide-cross').scrollIntoViewIfNeeded();
   await check('points-cross');
   await click('#guide-tab-teams');
-  const resultLabels = ['仅靠卡牌达到 35 万', '需要在育成时获得的金特性'];
+  const resultLabels = ['仅靠卡牌达到 35 万', '需在育成时获得金特性'];
   for (const label of resultLabels)
     assert.ok((await find('#guide-panel-teams').textContent()).includes('「' + label + '」'));
   assert.match(await find('#guide-panel-teams').innerText(), /任选 2 种.*排在.*任选 3 种/);
-  assert.match(await find('#guide-panel-teams strong.guide-warning').innerText(), /未计入育成时补的金特性/);
+  assert.match(await find('#guide-panel-teams strong.guide-warning').innerText(), /不含育成时额外获得的金特性/);
   assert.deepEqual(await find('.guide-pair').allTextContents(), ['優雅', '★自然＋勇気', '★自然＋残酷', '勇気＋残酷']);
   assert.match(await find('#guide-panel-teams').innerText(), /Lv\.75 和 Lv\.100.*任一为粉色.*不能入队/);
   assert.equal(await find('.guide-traits .token').count(), 6);
@@ -530,7 +530,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('.group>summary').first().innerText(), /969,000/);
   await click('[data-view=pick]');
   assert.equal(await find('#gh-num').textContent(), '已选 4 张');
-  assert.equal(await find('#gh-filter span').innerText(), '仅双常金 SSR');
+  assert.equal(await find('#gh-filter span').innerText(), '两种金特性均属恒常五色');
   assert.equal(await find('#gh-find').getAttribute('placeholder'), '搜索');
   await checkPhoneFont('#gh-find', '12px');
   const { plannerData } = await import('../gold/js/cards.mjs');
@@ -654,6 +654,8 @@ module.exports = async function gold(browser, origin, width) {
   await run();
   assert.match(await find('.group[open]>summary').innerText(), /329,500.*7\+6\+1\+1/s);
   assert.match(await find('.group[open] .plan-info').innerText(), /36.5 万还差 35,500/);
+  assert.deepEqual(await find('#shown-needed option').allTextContents(),
+    ['金特性种数不限', '最少 1 种金特性', '最少 2 种金特性', '至少 3 种金特性']);
   await check('target-external');
   await find('#shown-needed').selectOption('2');
   await find('#cancel').waitFor({ state: 'hidden' });
@@ -700,7 +702,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.doesNotMatch(await find('#gh-cases').textContent(), /\[object /);
   assert.equal(await find('.group[open] .skill').count(), 10);
   assert.ok(await find('.group[open] .source-star').first().isVisible());
-  assert.match(await find('#sources-key').innerText(), /育成金特性来源/);
+  assert.match(await find('#sources-key').innerText(), /育成时的金特性来源/);
   assert.match(await find('.group[open]>summary .flower').first().innerText(), /金花 × 5/);
   await check('mixed');
   await click('.group[open] .trial-import');
@@ -754,20 +756,20 @@ module.exports = async function gold(browser, origin, width) {
   }
   await checkImage();
   await checkTraitChoices(
-    '任选 2 种达到 35 万分 · 最少 1 种',
-    '任选 1 种即可达到 35 万分',
-    '或从以下特性中任选 2 种',
+    '任选 2 种金特性达到 35 万分 · 最少 1 种',
+    '以下金特性中任选 1 种即可达到 35 万分',
+    '或从以下金特性中任选 2 种',
   );
-  assert.match(await find('.group[open] .external').innerText(), /8 种里有 4 种能达标/);
+  assert.match(await find('.group[open] .external').innerText(), /8 种中有 4 种能达标/);
   await check('external');
   await click('#gh-lang');
   await click('[data-locale=ja]');
   assert.match(await find('#scope').innerText(), /金枠特性と銀枠特性/);
   assert.match(await find('.group[open]>summary').innerText(), /^329,500/);
   await checkTraitChoices(
-    'どれでも2種類で35万達成・最少1種類',
-    '以下の特性をどれか1つ獲得すれば35万達成',
-    'または、以下の特性をどれでも2種類獲得',
+    '金枠特性はどれでも2種類で35万達成・最少1種類',
+    '以下の金枠特性のうち、いずれか1種類で35万達成',
+    'または、以下の金枠特性から任意の2種類',
   );
   await checkImage();
   assert.match(await find('#sources-key').innerText(), /スポットエピ/);
@@ -832,7 +834,7 @@ module.exports = async function gold(browser, origin, width) {
   const expanded = example.locator('..');
   assert.equal(await expanded.locator('.external .more > .tagset').count(), 18);
   assert.match(await expanded.locator('.external').innerText(), /21通りのうち18通り/);
-  assert.match(await expanded.locator('.external').innerText(), /以下の特性をどれでも3種類獲得すれば35万達成/);
+  assert.match(await expanded.locator('.external').innerText(), /以下の金枠特性のうち、どの3種類でも35万達成/);
   assert.equal(await expanded.locator('.external > .token-row .token').count(), 7);
   await check('pairs-ja');
   await apply('114,449,1475,1644,4', '100:114,449');
@@ -841,7 +843,7 @@ module.exports = async function gold(browser, origin, width) {
   await find('#cancel').waitFor({ state: 'hidden' });
   if (mobile) await click('.group > summary');
   assert.match(await find('.group[open]>summary').innerText(), /^341,000/);
-  assert.equal(await find('.group[open] .coverage').innerText(), '育成で金枠特性をどれでもあと1種類獲得すれば35万達成');
+  assert.equal(await find('.group[open] .coverage').innerText(), '育成で金枠特性をどれでも1種類獲得すれば35万達成');
   assert.equal(await find('.group[open] .external > .token-row').count(), 1);
   assert.equal(await find('.group[open] .external > .token-row .token').count(), 8);
   await check('any-ja');
@@ -1033,7 +1035,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.ok(await find('#guide-skip').isChecked());
   await check('guide-ja');
   const jaComparison = await checkComparison('ja');
-  assert.match(jaComparison, /銀枠特性を2色.*7種類ずつ/);
+  assert.match(jaComparison, /銀枠特性を2色.*7種類ずつ.*308,400/);
   assert.match(jaComparison, /黄7種類.*青4種類.*赤と紫が各2種類.*334,500.*285,500/);
   assert.match(jaComparison, /スキル.*安定/);
   assert.match(await notice.innerText(), /PC・タブレット/);
