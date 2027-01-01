@@ -1453,10 +1453,17 @@ function start(data, meta, catalogs) {
       if (emphasis) line.append(part('strong', '', emphasis));
       return line;
     });
-    const mixed = tr('mode.mixed'), pure = tr('mode.pure');
+    const mixed = tr('mode.mixedTip') + tr('mode.mixed'), pure = tr('mode.pure');
+    const comparison = part('div', '');
+    comparison.append(
+      part('strong', 'guide-warning', tr('help.classicAdvice')),
+      tr('help.classicReason'),
+      guideList(tr('help.classicExample'), tr('help.classicRisk')),
+    );
     const start = section('start', tr('help.start'), [
       [tr('help.before'), guideList(...notices)],
-      [tr('help.mode'), part('span', 'guide-lines', tr('help.modeText', { mixed, pure }))],
+      [tr('help.classicQuestion'), comparison],
+      [tr('help.mode'), guideList(tr('help.modeMixed', { mixed }), tr('help.modePure', { pure }))],
       [tr('help.choose'), part('span', 'guide-lines', tr('help.chooseText'))],
       [tr('trial.tab'), tr('trial.help', { pure })],
       [tr('help.tips'), guideList(tr('help.tipsMap'), tr('help.tipsMixed', { mixed }), tr('help.tipsPure', { pure }))],

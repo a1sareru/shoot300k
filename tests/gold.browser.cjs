@@ -94,7 +94,9 @@ module.exports = async function gold(browser, origin, width) {
       ['start', '[data-view="trial"]'],
       ['start', '[data-view="calc"]'],
       ['start', '[data-pane="pure"] b'],
-      ['start', '[data-pane="mixed"] b'],
+      ['start', '[data-pane="mixed"]'],
+      ['teams', '[data-pane="mixed"]'],
+      ['teams', '[data-pane="pure"]'],
       ['cards', 'label[for="gh-out"]'],
       ['cards', '#gh-free span'],
       ['cards', '#gh-all'],
@@ -133,8 +135,12 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await notice.locator('strong').innerText(), /使用金花前.*卡牌特性和解锁等级.*自行决定/);
   assert.match(await notice.innerText(), /电脑或平板/);
   assert.equal(await find('[data-view="pick"]').innerText(), '持有卡确认');
-  assert.equal(await find('#guide-panel-start dt').nth(2).innerText(), '持有卡确认');
-  assert.equal(await find('[data-pane="pure"] b').innerText(), '冲击极限分');
+  assert.match(await find('#guide-panel-start dt').nth(1).innerText(), /原来的计算器/);
+  const comparison = find('#guide-panel-start dd').nth(1);
+  assert.match(await comparison.innerText(), /双色银.*各集齐 7 种/);
+  assert.match(await comparison.innerText(), /黄色 7 种.*蓝色 4 种.*红色和紫色各 2 种.*334,500.*285,500/);
+  assert.match(await comparison.innerText(), /技能.*翻车/);
+  assert.equal(await find('#guide-panel-start dt').nth(3).innerText(), '持有卡确认');
   const contact = find('#guide-panel-start dd:last-child .guide-contact');
   assert.match(await contact.innerText(), /^Contact/);
   assert.equal(await contact.locator('a').getAttribute('href'), 'mailto:a1sareru@outlook.jp');
@@ -207,7 +213,7 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await find('#gh-out').getAttribute('placeholder'), /84,560\|80:84/);
   assert.match(await find('#cache-note').innerText(), /一键复制/);
   await checkPhoneFont('#gh-out', '13px');
-  assert.deepEqual(await find('.panes b').allTextContents(), ['再高一点', '冲击极限分']);
+  assert.deepEqual(await find('.panes button').allTextContents(), ['从30万更上一层楼', '冲击极限高分']);
   assert.equal(await find('[data-pane=mixed]').getAttribute('aria-pressed'), 'true');
   assert.equal(await find('#card-floor').inputValue(), '30');
   assert.equal(await find('#target-score').inputValue(), '35');
@@ -1002,8 +1008,12 @@ module.exports = async function gold(browser, origin, width) {
   assert.match(await contact.innerText(), /Contact/);
   await contact.scrollIntoViewIfNeeded();
   await check('contact-ja');
-  assert.deepEqual((await find('#guide-panel-start dt').allTextContents()).slice(0, 3),
-    ['ご利用の前に', 'モードを選ぶ', '所持カードをチェック']);
+  assert.deepEqual(await find('.panes button').allTextContents(), ['30万からもう一歩', '限界まで伸ばそう']);
+  assert.match(await find('#guide-panel-start dt').nth(1).innerText(), /今までのツール/);
+  assert.match(await comparison.innerText(), /銀枠特性を2色.*7種類ずつ/);
+  assert.match(await comparison.innerText(), /黄7種類.*青4種類.*赤と紫が各2種類.*334,500.*285,500/);
+  assert.match(await comparison.innerText(), /スキル.*安定/);
+  assert.equal(await find('#guide-panel-start dt').nth(3).innerText(), '所持カードをチェック');
   assert.equal(await notice.locator('li').count(), 2);
   assert.match(await notice.innerText(), /^現在β版のため/);
   assert.equal(await notice.locator('strong').innerText(), '金花の使用等は、ご自身の判断と責任でお願いいたします。');

@@ -522,6 +522,23 @@ test('trial totals agree with mixed scores for every upgrade subset and loan pos
   }
 });
 
+test('the guide example drops below 300k when any one of its ten gold traits is missed', async () => {
+  const { makeScorer } = await import('../gold/js/trial.mjs');
+  const ids = [90, 126, 914, 937, 1471];
+  const ctx = createContext({ box: box(ids, 100), allowLoan: false, target: 300000 });
+  const [plan] = mixed.mixed(ctx).page(0, 1);
+  assert.equal(plan.score, 334500);
+  const calculate = makeScorer(data, new Map(ctx.cards.map(c => [c.id, c])));
+  const slots = ids.map(id => ({ id, level: 100, missed: [] }));
+  const full = calculate(slots);
+  assert.equal(full.total, plan.score);
+  assert.deepEqual(rules.silverCounts(data, full.silver), [7, 2, 0, 4, 2]);
+  assert.equal(full.gold.size, 10);
+  for (const tag of full.gold.keys()) {
+    assert.equal(calculate(slots.map(slot => ({ ...slot, missed: [tag] }))).total, 285500);
+  }
+});
+
 test('target teams outside 7+7 respect card floor, requested target, loan, levels and budget', async () => {
   const ids = [6, 24, 379, 1593, 1412];
   const cfg = { box: box(ids, 100), people: ['White'], allowLoan: false };
